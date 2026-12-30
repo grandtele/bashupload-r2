@@ -6,49 +6,49 @@ ARG BUILDPLATFORM
 
 WORKDIR /build
 
-# 安装构建依赖
+# Install build dependencies
 RUN apk add --no-cache git
 
-# 复制 go mod 文件
+# Copy Go module files
 COPY go.mod go.sum* ./
 
-# 下载依赖
+# Download dependencies
 RUN go mod download
 
-# 复制源代码
-COPY main.go ./
+# Copy source files
+COPY main.go multipart.go ./
 
-# 复制静态文件（从项目根目录）
+# Copy embedded static assets
 COPY public/ ./public/
 
-# 编译二进制文件（静态链接）
+# Build a statically linked binary
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
   go build -a -installsuffix cgo -ldflags="-w -s" -o bashupload .
 
-# 运行阶段：使用最小镜像
+# Use a minimal runtime image
 FROM alpine:latest
 
-# 安装 ca-certificates 用于 HTTPS 请求
+# Install CA certificates for HTTPS requests
 RUN apk --no-cache add ca-certificates wget
 
 WORKDIR /app
 
-# 从构建阶段复制二进制文件
+# Copy the compiled binary
 COPY --from=builder /build/bashupload .
 
-# 创建非 root 用户
+# Create an unprivileged user
 RUN addgroup -g 1000 appuser && \
     adduser -D -u 1000 -G appuser appuser && \
     chown -R appuser:appuser /app
 
 USER appuser
 
-# 暴露端口
+# Expose the application port
 EXPOSE 3000
 
-# 健康检查
+# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD wget --quiet --tries=1 --spider http://localhost:3000/ || exit 1
 
-# 运行应用
+# Run the application
 ENTRYPOINT ["/app/bashupload"]

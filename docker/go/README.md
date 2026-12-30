@@ -1,154 +1,83 @@
-# BashUpload Golang 版本 - Docker 部署指南
+# BashUpload for Go
 
-这是 BashUpload 的高性能 Golang 版本，使用 S3 API 访问 Cloudflare R2 存储。
+This server uses the S3 API to store temporary files in R2. The Go binary embeds the browser interface and the Bash upload script from `public/`. The multi-stage Docker build runs the binary as an unprivileged user on Alpine Linux.
 
-## 📁 目录结构
+## Quick start
 
-```
-docker/go/
-├── main.go                # 主应用程序
-├── go.mod                 # Go 模块依赖
-├── Dockerfile             # Docker 镜像构建文件（多阶段）
-├── docker-compose.yml     # Docker Compose 配置
-├── .env.example           # 环境变量配置示例
-├── start.sh               # 启动脚本
-└── README.md              # 本文档
-```
+Create a private bucket and obtain the account ID and a pair of access keys with read and write permissions for that bucket. Copy the environment template and enter these values in `.env`.
 
-## 快速开始
-
-### 1. 准备 R2 配置
-
-在 Cloudflare 控制台中：
-
-1. 创建 R2 存储桶
-2. 生成 R2 API Token
-3. 记录 `Account ID`, `Access Key ID`, `Secret Access Key`
-
-### 2. 配置环境变量
-
-```bash
+```sh
 cd docker/go
 cp .env.example .env
 ```
 
-编辑 `.env` 文件：
-
-```env
+```dotenv
 R2_ACCOUNT_ID=your_account_id
 R2_ACCESS_KEY_ID=your_access_key_id
 R2_SECRET_ACCESS_KEY=your_secret_access_key
 R2_BUCKET_NAME=your_bucket_name
 ```
 
-### 3. 启动服务
+Start the service, check the logs and test both upload modes.
 
-```bash
-
-# 直接使用 docker-compose
-docker-compose up -d
-
-# 查看日志
-docker-compose logs -f
+```sh
+docker compose up -d --build
+docker compose logs -f bashupload-go
 ```
 
-服务将在 `http://localhost:3000` 上运行。
-
-### 4. 测试服务
-
-```bash
-# 测试文件上传
+```sh
 curl http://localhost:3000 -T test.txt
-
-# 测试带过期时间的上传
-curl -H "X-Expiration-Seconds: 3600" http://localhost:3000 -T test.txt
+curl -H 'X-Expiration-Seconds: 3600' http://localhost:3000 -T test.txt
+bash public/upload.sh http://localhost:3000 /tmp/opt.tar.gz
 ```
 
-## 技术特性
+The browser at `http://localhost:3000` automatically splits large files. See the [large file instructions](../../README.md#large-files-and-http-413) for the command line and proxy requirements. Direct uploads stream through the SDK. Multipart uploads buffer at most one 16 MiB part per active request so the SDK can retry it.
 
-### 核心优势
+## Configuration
 
-1. **原生并发**: 使用 Goroutines 实现高效并发处理
-2. **低内存占用**: 静态编译的二进制文件，无运行时依赖
-3. **快速启动**: 毫秒级启动时间
-4. **高性能**: 原生性能，无解释器开销
-5. **小镜像**: 多阶段构建，最终镜像仅 ~20MB
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MAX_UPLOAD_SIZE` | `5368709120` | Maximum complete file size in bytes |
+| `MAX_AGE` | `3600` | Lifetime of an unused one-time link in seconds |
+| `MAX_AGE_FOR_MULTIDOWNLOAD` | `86400` | Maximum lifetime of a multi-download link in seconds |
+| `ALLOW_LIFETIME_OVER_MAX_AGE` | `false` | Allow requested lifetimes above the multi-download limit |
+| `NO_CLEANUP` | `false` | Disable the cleanup job that runs every five minutes |
+| `PASSWORD` | empty | Require a shared password for upload and download |
+| `PORT` | `3000` | HTTP port inside the server process |
+| `UPLOAD_RATE_LIMIT` | `10` | Uploads per IP per window, or `0` to disable |
+| `UPLOAD_RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
+| `TRUST_PROXY_HEADERS` | `true` | Use the client IP and scheme supplied by a trusted proxy |
 
-### 实现细节
+Set `TRUST_PROXY_HEADERS=false` when clients connect directly. When using a reverse proxy, configure it to overwrite the client IP and scheme headers. Keep `.env` private and expose only the ports you need.
 
-- **S3 客户端**: 使用 AWS SDK for Go v1
-- **MIME 检测**: gabriel-vasile/mimetype 库
-- **流式处理**: 直接流式传输文件，不占用内存
-- **异步删除**: 使用 Goroutine 异步删除一次性文件
-- **定时任务**: 内置 Ticker 每 5 分钟清理过期文件
-- **并发清理**: 使用 Goroutines 并发处理文件清理
+## Local development and builds
 
-### 安全特性
+Export the four storage variables in your shell before running the application. The server does not read `.env` automatically outside Compose.
 
-- **非 root 用户**: 容器内使用专用用户运行
-- **静态编译**: 无动态链接库依赖
-- **最小镜像**: 基于 Alpine Linux
-- **健康检查**: 内置健康检查端点
-
-## 配置说明
-
-### 必需配置
-
-- `R2_ACCOUNT_ID`: Cloudflare 账户 ID
-- `R2_ACCESS_KEY_ID`: R2 API Token 的 Access Key
-- `R2_SECRET_ACCESS_KEY`: R2 API Token 的 Secret Key
-- `R2_BUCKET_NAME`: R2 存储桶名称
-
-### 可选配置
-
-- `MAX_UPLOAD_SIZE`: 最大上传大小（字节），默认 5GB
-- `MAX_AGE`: 文件最大保存时间（秒），默认 3600（1小时）
-- `MAX_AGE_FOR_MULTIDOWNLOAD`: 多次下载模式下的最大保存时间（秒），默认 86400（24小时）。服务端强制执行，超过限制的有效期会被自动调整为此值（除非启用 `ALLOW_LIFETIME_OVER_MAX_AGE`）
-- `ALLOW_LIFETIME_OVER_MAX_AGE`: 是否允许超过 MAX_AGE 的过期时间，默认 `false`
-- `PASSWORD`: 上传密码保护（可选）
-- `PORT`: 服务端口，默认 3000
-- `UPLOAD_RATE_LIMIT`: 单 IP 每窗口最大上传次数，`0` 禁用，默认 10
-- `UPLOAD_RATE_LIMIT_WINDOW`: 上传限流窗口时长（秒），默认 60
-- `TRUST_PROXY_HEADERS`: 是否信任 `X-Real-IP`/`X-Forwarded-For` 识别客户端 IP，默认 `true`；服务直接暴露公网（无反向代理）时设为 `false`，防止伪造头绕过限流
-
-## 性能调优
-
-### 资源限制
-
-在 `docker-compose.yml` 中已配置资源限制：
-
-```yaml
-deploy:
-  resources:
-    limits:
-      cpus: '2'
-      memory: 512M
-    reservations:
-      cpus: '0.5'
-      memory: 128M
+```sh
+go mod download
+go test ./...
+go run .
+go build -o bashupload .
 ```
 
-### 并发优化
+Run `air` from `docker/go` for live reloading if you have it installed. To cross-compile, choose the operating system and CPU architecture.
 
-Go 运行时会自动使用所有可用 CPU 核心。如需限制：
-
-```yaml
-environment:
-  - GOMAXPROCS=4  # 限制使用 4 个 CPU 核心
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bashupload-linux-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bashupload-linux-arm64 .
+CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o bashupload-darwin-amd64 .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o bashupload-windows-amd64.exe .
 ```
 
-### 内存优化
+Build and run a container manually from `docker/go`.
 
-Go 的垃圾回收器会自动管理内存。如需调整：
-
-```yaml
-environment:
-  - GOGC=100  # GC 触发阈值（默认 100）
+```sh
+docker build -t bashupload-go:latest .
+docker run -d --name bashupload-go -p 3000:3000 --env-file .env bashupload-go:latest
 ```
 
-## 生产部署
-
-### 1. 使用 Nginx 反向代理
+## Reverse proxy and TLS
 
 ```nginx
 upstream bashupload {
@@ -159,7 +88,6 @@ upstream bashupload {
 server {
     listen 80;
     server_name bashupload.example.com;
-
     client_max_body_size 5G;
     client_body_timeout 300s;
 
@@ -171,37 +99,13 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
     }
 }
 ```
 
-### 2. HTTPS 配置
-
-```bash
-certbot --nginx -d bashupload.example.com
-```
-
-### 3. 负载均衡
-
-运行多个实例：
-
-```yaml
-services:
-  bashupload-go-1:
-    <<: *bashupload-template
-    ports:
-      - "3001:3000"
-
-  bashupload-go-2:
-    <<: *bashupload-template
-    ports:
-      - "3002:3000"
-```
-
-配置 Nginx 负载均衡：
+Enable TLS with `certbot --nginx -d bashupload.example.com` or configure your existing certificate. For load balancing, use the same bucket and configuration on each replica. Requests from a single upload may reach different replicas. IP rate limits are local to each process.
 
 ```nginx
 upstream bashupload {
@@ -212,227 +116,19 @@ upstream bashupload {
 }
 ```
 
-## 本地开发
+## Operations and troubleshooting
 
-### 不使用 Docker
-
-```bash
-# 安装依赖
-go mod download
-
-# 配置环境变量
-export R2_ACCOUNT_ID=your_account_id
-export R2_ACCESS_KEY_ID=your_access_key_id
-export R2_SECRET_ACCESS_KEY=your_secret_access_key
-export R2_BUCKET_NAME=your_bucket_name
-
-# 运行
-go run main.go
-
-# 编译
-go build -o bashupload main.go
-./bashupload
-```
-
-### 热重载开发
-
-如果已安装 `air`，可在 `docker/go` 目录下运行 `air` 启用热重载。
-
-## 构建与部署
-
-### 手动构建
-
-```bash
-# 构建 Docker 镜像
-docker build -t bashupload-go:latest -f Dockerfile ../..
-
-# 运行容器
-docker run -d \
-  --name bashupload-go \
-  -p 3000:3000 \
-  --env-file .env \
-  bashupload-go:latest
-```
-
-### 交叉编译
-
-```bash
-# Linux AMD64
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bashupload-linux-amd64
-
-# Linux ARM64
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bashupload-linux-arm64
-
-# macOS
-CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o bashupload-darwin-amd64
-
-# Windows
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o bashupload-windows-amd64.exe
-```
-
-## 监控与日志
-
-### 查看日志
-
-```bash
-# 实时日志
-docker-compose logs -f bashupload-go
-
-# 最近 100 行
-docker-compose logs --tail=100 bashupload-go
-```
-
-### 容器状态
-
-```bash
-# 查看状态
-docker-compose ps
-
-# 查看资源使用
+```sh
+docker compose ps
+docker compose logs --tail=100 bashupload-go
 docker stats bashupload-go
-
-# 健康检查
 docker inspect bashupload-go | grep -A 10 Health
 ```
 
-### 性能分析
+- For storage errors, check the account ID, bucket name, credentials and network connectivity from inside the container.
+- For HTTP 413, check both the application and proxy limits. Use `upload.sh` if the file exceeds a single request limit.
+- For memory pressure, review concurrent transfers and `deploy.resources` in `docker-compose.yml`. The example limits the container to two CPUs and 512 MiB. Go also supports `GOMAXPROCS` and `GOGC` for runtime tuning.
+- To benchmark downloads, create a multi-download link and use it for repeated requests. One-time links disappear after their first use.
+- To update the service, rebuild and restart with `docker compose up -d --build`. When migrating from another version, keep the storage credentials, bucket and retention settings consistent. Verify uploads and downloads before switching traffic.
 
-Go 内置 pprof 性能分析工具。添加到 main.go：
-
-```go
-import _ "net/http/pprof"
-
-func main() {
-    go func() {
-        log.Println(http.ListenAndServe("localhost:6060", nil))
-    }()
-    // ... 其他代码
-}
-```
-
-访问 http://localhost:6060/debug/pprof/
-
-## 故障排查
-
-### 无法连接到 R2
-
-检查：
-```bash
-# 测试网络连接
-docker exec bashupload-go wget -O- https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com
-
-# 查看详细日志
-docker-compose logs bashupload-go | grep -i error
-```
-
-### 内存不足
-
-调整资源限制：
-```yaml
-deploy:
-  resources:
-    limits:
-      memory: 1G  # 增加内存限制
-```
-
-### 并发问题
-
-查看 goroutine 数量：
-```bash
-# 启用 pprof
-curl http://localhost:6060/debug/pprof/goroutine?debug=1
-```
-
-## 性能基准测试
-
-### 上传测试
-
-```bash
-# 单文件上传
-time curl http://localhost:3000 -T largefile.bin
-
-# 并发上传测试
-seq 1 100 | xargs -P 10 -I {} curl http://localhost:3000 -T test.txt
-```
-
-### 下载测试
-
-```bash
-# 使用 ab (Apache Bench)
-ab -n 1000 -c 100 http://localhost:3000/testfile.txt
-
-# 使用 wrk
-wrk -t4 -c100 -d30s http://localhost:3000/testfile.txt
-```
-
-### 预期性能
-
-在标准配置下（2 CPU, 512MB RAM）：
-- **并发上传**: 500+ req/s
-- **并发下载**: 1000+ req/s
-- **内存占用**: 20-50MB
-- **CPU 使用**: 10-30%
-
-## 更新服务
-
-```bash
-# 拉取最新代码
-git pull
-
-# 重新构建
-docker-compose build
-
-# 重启服务（零停机）
-docker-compose up -d
-
-# 清理旧镜像
-docker image prune -f
-```
-
-## 从 Node.js 迁移
-
-### 无缝迁移
-
-1. 两个版本 API 完全兼容
-2. 使用相同的 R2 存储桶
-3. 元数据格式一致
-4. 配置参数相同
-
-### 迁移步骤
-
-```bash
-# 1. 停止 Node.js 版本
-cd docker
-docker-compose down
-
-# 2. 启动 Go 版本
-cd go
-cp ../env .env
-docker-compose up -d
-
-# 3. 验证功能
-curl http://localhost:3000 -T test.txt
-```
-
-## 安全建议
-
-1. **设置密码**: 配置 `PASSWORD` 环境变量
-2. **非 root 运行**: 已默认配置
-3. **最小权限**: 容器仅暴露必要端口
-4. **定期更新**: 保持 Go 版本和依赖最新
-5. **日志监控**: 定期检查异常访问
-
-## 对比 Node.js 版本
-
-| 特性 | Go 版本 | Node.js 版本 |
-|-----|---------|--------------|
-| 内存占用 | 15-30MB | 50-100MB |
-| 镜像大小 | ~20MB | ~200MB |
-| 启动时间 | <100ms | ~1-2s |
-| 并发性能 | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
-| CPU 效率 | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ |
-| 开发体验 | ⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-
-## License
-
-与主项目保持一致
+See the [project license](../../LICENSE).

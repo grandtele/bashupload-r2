@@ -71,8 +71,8 @@ tls:
         - "bashupload.app"
 
 # Node affinity configuration (optional)
-# 添加节点名称以排除特定节点（如控制平面节点）
-# 留空则在所有节点上部署
+# List nodes to exclude, such as control plane nodes.
+# Leave empty to run on all nodes.
 nodeAffinity:
   excludeNodes: []
   # excludeNodes:
