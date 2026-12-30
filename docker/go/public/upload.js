@@ -457,10 +457,6 @@ function uploadTextWithProgress(text, onProgress) {
             reject(new Error('Network error occurred'));
         });
 
-        // Check if short URL option is selected
-        const useShortUrl = document.getElementById('useShortUrl')?.checked;
-        const uploadPath = useShortUrl ? `${UPLOAD_URL}/short` : `${UPLOAD_URL}/`;
-
         // Check if password protection is enabled
         const usePassword = document.getElementById('usePassword')?.checked;
         const passwordInput = document.getElementById('passwordInput');
@@ -469,7 +465,7 @@ function uploadTextWithProgress(text, onProgress) {
         const useExpiration = document.getElementById('useExpiration')?.checked;
 
         // Use POST method for text upload
-        xhr.open('POST', uploadPath);
+        xhr.open('POST', `${UPLOAD_URL}/`);
         xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
 
         // Add Authorization header if password is provided
@@ -976,10 +972,6 @@ function uploadWithProgress(file, onProgress) {
             reject(new Error('Network error occurred'));
         });
         
-        // Check if short URL option is selected
-        const useShortUrl = document.getElementById('useShortUrl')?.checked;
-        const uploadPath = useShortUrl ? `${UPLOAD_URL}/short` : `${UPLOAD_URL}/${file.name}`;
-        
         // Check if password protection is enabled
         const usePassword = document.getElementById('usePassword')?.checked;
         const passwordInput = document.getElementById('passwordInput');
@@ -988,7 +980,7 @@ function uploadWithProgress(file, onProgress) {
         const useExpiration = document.getElementById('useExpiration')?.checked;
         
         // Make the request using PUT method to match curl -T behavior
-        xhr.open('PUT', uploadPath);
+        xhr.open('PUT', `${UPLOAD_URL}/${file.name}`);
         
         // Add Authorization header if password is provided
         if (usePassword && passwordInput.value) {

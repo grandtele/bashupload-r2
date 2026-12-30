@@ -9,14 +9,11 @@ Share files and text temporarily from the command line or a browser.
 The examples use a local instance at `http://localhost:3000`. Replace this URL with your internal service address.
 
 ```sh
-# Upload file with normal URL
+# Upload a file
 curl http://localhost:3000 -T file.txt
 
 # Upload text content (saved as .txt file)
 curl http://localhost:3000 -d "Your long text content here"
-
-# Upload with short URL
-curl http://localhost:3000/short -T file.txt
 
 # Upload with custom expiration time (86400 seconds = 24 hours, allows multiple downloads)
 curl -H "X-Expiration-Seconds: 86400" http://localhost:3000 -T file.txt
@@ -27,11 +24,9 @@ Use `alias` in bash to set quick upload
 ```sh
 alias bashupload='curl http://localhost:3000 -T'
 alias bashuploadtext='curl http://localhost:3000 -d'
-alias bashuploadshort='curl http://localhost:3000/short -T'
 alias bashuploadexpire='curl -H "X-Expiration-Seconds: 3600" http://localhost:3000 -T'
-bashupload file.txt              # Returns normal URL
+bashupload file.txt              # Returns a direct download link
 bashuploadtext "your text here"  # Upload text content
-bashuploadshort file.txt         # Returns short URL
 bashuploadexpire file.txt        # Returns URL with 1 hour expiration
 ```
 
@@ -40,7 +35,6 @@ To make the alias persistent, add it to your shell configuration file.
 ```sh
 echo "alias bashupload='curl http://localhost:3000 -T'" >> ~/.bashrc
 echo "alias bashuploadtext='curl http://localhost:3000 -d'" >> ~/.bashrc
-echo "alias bashuploadshort='curl http://localhost:3000/short -T'" >> ~/.bashrc
 echo "alias bashuploadexpire='curl -H \"X-Expiration-Seconds: 3600\" http://localhost:3000 -T'" >> ~/.bashrc
 source ~/.bashrc
 ```
@@ -73,8 +67,6 @@ source ~/.bashrc
 `MAX_UPLOAD_SIZE` is in bytes (default is 5GB), and `MAX_AGE` is in seconds (default is 1 hour). You can adjust these values as needed.
 
 `MAX_AGE_FOR_MULTIDOWNLOAD` is the maximum expiration time allowed for multiple downloads in seconds (default is 86400, which is 24 hours). Users can set custom expiration times up to this limit. This limit is enforced server-side: expiration times exceeding it (e.g. sent directly via `X-Expiration-Seconds`) are automatically reduced to this value unless `ALLOW_LIFETIME_OVER_MAX_AGE` is `true`.
-
-`SHORT_URL_SERVICE` is the short URL service API endpoint (default is `https://suosuo.de/short`), you can change it to your own short URL service if needed. Only support MyUrls.
 
 `PASSWORD` environment variable is the password that must be provided for upload and download. If password protection is not needed, it can be left blank.
 
@@ -121,9 +113,6 @@ curl http://localhost:3000 -d "$(ls -la)"
 
 # Share with expiration time for multiple views
 curl -H "X-Expiration-Seconds: 3600" http://localhost:3000 -d "Meeting notes for today..."
-
-# Combine with short URL for easier sharing
-curl http://localhost:3000/short -d "Your text content here"
 ```
 
 ### Password Protection
@@ -139,9 +128,8 @@ curl -H "Authorization: yourpassword" http://localhost:3000 -T file.txt
 curl -H "Authorization: yourpassword" http://localhost:3000/yourfile.txt -o downloaded.txt
 ```
 
-Setting aliases with password:
+Setting an alias with a password:
 ```sh
 echo "alias bashupload='curl -H \"Authorization: yourpassword\" http://localhost:3000 -T'" >> ~/.bashrc
-echo "alias bashuploadshort='curl -H \"Authorization: yourpassword\" http://localhost:3000/short -T'" >> ~/.bashrc
 source ~/.bashrc
 ```

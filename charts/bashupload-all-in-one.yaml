@@ -86,9 +86,7 @@ data:
   MAX_UPLOAD_SIZE: "5368709120"
   MAX_AGE: "3600"
   MAX_AGE_FOR_MULTIDOWNLOAD: "86400"
-  ENABLE_SHORT_URL: "false"
   ALLOW_LIFETIME_OVER_MAX_AGE: "false"
-  SHORT_URL_SERVICE: "https://suosuo.de/short"
   NO_CLEANUP: "true"
 
 ---

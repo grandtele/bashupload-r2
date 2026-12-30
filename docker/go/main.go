@@ -43,10 +43,8 @@ var (
 	maxUploadSize           int64
 	maxAge                  int64
 	maxAgeForMultiDownload  int64
-	enableShortURL          bool
 	allowLifetimeOverMaxAge bool
 	password                string
-	shortURLService         string
 	port                    string
 	disableCleanup          bool
 	uploadRateLimit         int64
@@ -70,13 +68,8 @@ func init() {
 	maxUploadSize = parseInt64(os.Getenv("MAX_UPLOAD_SIZE"), 5368709120)
 	maxAge = parseInt64(os.Getenv("MAX_AGE"), 3600)
 	maxAgeForMultiDownload = parseInt64(os.Getenv("MAX_AGE_FOR_MULTIDOWNLOAD"), 86400)
-	enableShortURL = os.Getenv("ENABLE_SHORT_URL") == "true"
 	allowLifetimeOverMaxAge = os.Getenv("ALLOW_LIFETIME_OVER_MAX_AGE") == "true"
 	password = os.Getenv("PASSWORD")
-	shortURLService = os.Getenv("SHORT_URL_SERVICE")
-	if shortURLService == "" {
-		shortURLService = "https://suosuo.de/short"
-	}
 	port = os.Getenv("PORT")
 	if port == "" {
 		port = "3000"
@@ -140,8 +133,6 @@ func main() {
 	// 设置路由
 	http.HandleFunc("/", handleRequest)
 	http.HandleFunc("/api/config", handleConfig)
-	http.HandleFunc("/short", handleShort)
-	http.HandleFunc("/short/", handleShort)
 
 	log.Printf("Server starting on port %s", port)
 	if err := http.ListenAndServe(":"+port, nil); err != nil {
@@ -165,14 +156,6 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(config)
 }
 
-func handleShort(w http.ResponseWriter, r *http.Request) {
-	if r.Method == "PUT" || r.Method == "POST" {
-		handleUpload(w, r, true)
-	} else {
-		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
-	}
-}
-
 func handleRequest(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 
@@ -185,7 +168,7 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 			handleGetFile(w, r)
 		}
 	case "PUT", "POST":
-		handleUpload(w, r, false)
+		handleUpload(w, r)
 	default:
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 	}
@@ -204,7 +187,6 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 使用方法 Usage:
   curl %[1]s -T file.txt                    # 上传文件 / Upload file
   curl %[1]s -d "text content"              # 上传文本 / Upload text (saved as .txt)
-  curl %[1]s/short -T file.txt              # 返回短链接 / Short URL
   curl -H "X-Expiration-Seconds: 3600" %[1]s -T file.txt   # 设置有效期 / Set expiration time
 
 特性 Features:
@@ -361,7 +343,7 @@ func downloadFile(w http.ResponseWriter, r *http.Request, fileName string) {
 	}
 }
 
-func handleUpload(w http.ResponseWriter, r *http.Request, forceShortURL bool) {
+func handleUpload(w http.ResponseWriter, r *http.Request) {
 	// 上传限流：单 IP 固定窗口计数
 	if uploadLimiter != nil {
 		clientIP := getClientIP(r)
@@ -493,17 +475,6 @@ func handleUpload(w http.ResponseWriter, r *http.Request, forceShortURL bool) {
 	}
 	fileURL := fmt.Sprintf("%s://%s/%s", scheme, r.Host, fileName)
 
-	// 生成短链接
-	if forceShortURL || enableShortURL {
-		shortURL, err := generateShortURL(fileURL)
-		if err == nil && shortURL != "" {
-			fileURL = shortURL
-			log.Printf("Generated short URL: %s", fileURL)
-		} else if err != nil {
-			log.Printf("Failed to generate short URL: %v", err)
-		}
-	}
-
 	// 生成响应文本
 	var responseText string
 	if hasExpiration {
@@ -534,37 +505,6 @@ func handleUpload(w http.ResponseWriter, r *http.Request, forceShortURL bool) {
 	}
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, responseText)
-}
-
-func generateShortURL(longURL string) (string, error) {
-	base64URL := base64.StdEncoding.EncodeToString([]byte(longURL))
-	data := url.Values{}
-	data.Set("longUrl", base64URL)
-
-	resp, err := http.PostForm(shortURLService, data)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("short URL service returned status %d", resp.StatusCode)
-	}
-
-	var result struct {
-		Code     int    `json:"Code"`
-		ShortURL string `json:"ShortUrl"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", err
-	}
-
-	if result.Code == 1 && result.ShortURL != "" {
-		return result.ShortURL, nil
-	}
-
-	return "", fmt.Errorf("invalid response from short URL service")
 }
 
 func cleanupExpiredFiles() {
