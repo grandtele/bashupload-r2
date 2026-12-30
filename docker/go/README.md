@@ -241,13 +241,7 @@ go build -o bashupload main.go
 
 ### 热重载开发
 
-```bash
-# 安装 air
-go install github.com/cosmtrek/air@latest
-
-# 运行
-air
-```
+如果已安装 `air`，可在 `docker/go` 目录下运行 `air` 启用热重载。
 
 ## 构建与部署
 
@@ -443,10 +437,6 @@ curl http://localhost:3000 -T test.txt
 | 并发性能 | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
 | CPU 效率 | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ |
 | 开发体验 | ⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-
-## 贡献与反馈
-
-如有问题或建议，欢迎提交 Issue 或 PR。
 
 ## License
 

@@ -21,9 +21,9 @@ This deployment uses:
 ## DNS Configuration
 
 Configure your DNS with multiple A records pointing to each worker node's public IP:
-  bashupload.app -> Worker Node 1 IP
-  bashupload.app -> Worker Node 2 IP
-  bashupload.app -> Worker Node 3 IP
+  <service-domain> -> Worker Node 1 IP
+  <service-domain> -> Worker Node 2 IP
+  <service-domain> -> Worker Node 3 IP
   ...
 
 This provides round-robin load balancing across all nodes.
@@ -43,5 +43,4 @@ Check certificate status:
 
 ## Prerequisites
 
-Make sure cert-manager is installed before deploying:
-  kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+Check that cert-manager is installed in your cluster with `kubectl get crd certificates.cert-manager.io`.

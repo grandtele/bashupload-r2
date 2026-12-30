@@ -500,6 +500,10 @@ document.addEventListener('DOMContentLoaded', function() {
     currentLang = detectLanguage();
     switchLanguage(currentLang);
     
+    document.querySelectorAll('.upload-url').forEach(element => {
+        element.textContent = UPLOAD_URL;
+    });
+
     // Fetch server configuration
     fetchServerConfig();
     

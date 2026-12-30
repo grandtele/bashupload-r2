@@ -195,13 +195,17 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 	userAgent := r.Header.Get("User-Agent")
 	if strings.Contains(strings.ToLower(userAgent), "curl") {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprint(w, `bashupload.app - 一次性文件分享服务 | One-time File Sharing Service
+		origin := url.URL{Scheme: "http", Host: r.Host}
+		if r.TLS != nil || (trustProxyHeaders && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
+			origin.Scheme = "https"
+		}
+		fmt.Fprintf(w, `BashUpload - 一次性文件分享服务 | One-time File Sharing Service
 
 使用方法 Usage:
-  curl bashupload.app -T file.txt                    # 上传文件 / Upload file
-  curl bashupload.app -d "text content"              # 上传文本 / Upload text (saved as .txt)
-  curl bashupload.app/short -T file.txt              # 返回短链接 / Short URL
-  curl -H "X-Expiration-Seconds: 3600" bashupload.app -T file.txt   # 设置有效期 / Set expiration time
+  curl %[1]s -T file.txt                    # 上传文件 / Upload file
+  curl %[1]s -d "text content"              # 上传文本 / Upload text (saved as .txt)
+  curl %[1]s/short -T file.txt              # 返回短链接 / Short URL
+  curl -H "X-Expiration-Seconds: 3600" %[1]s -T file.txt   # 设置有效期 / Set expiration time
 
 特性 Features:
   • 文件只能下载一次 / Files can only be downloaded once (默认 default)
@@ -213,7 +217,7 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
   • 3600 秒 (1小时) / 3600s (1 hour)
   • 7200 秒 (2小时) / 7200s (2 hours)
   • 86400 秒 (24小时) / 86400s (24 hours)
-`)
+`, origin.String())
 	} else {
 		http.Redirect(w, r, "/index.html", http.StatusFound)
 	}

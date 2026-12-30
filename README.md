@@ -1,38 +1,34 @@
-# BashUpload-R2
+# BashUpload
 
 English | [中文](README-zh.md)
 
-Simple file upload service based on Cloudflare Workers and Cloudflare R2 object storage for the command line and browser.
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/DullJZ/bashupload-r2)
-
-Directly Use: [bashupload.app](https://bashupload.app)
-
-Thanks to [bashupload.com](https://bashupload.com) and its author [@mrcrypster](https://github.com/mrcrypster) for the inspiration.
+Share files and text temporarily from the command line or a browser.
 
 ## Quick Start
 
+The examples use a local instance at `http://localhost:3000`. Replace this URL with your internal service address.
+
 ```sh
 # Upload file with normal URL
-curl bashupload.app -T file.txt
+curl http://localhost:3000 -T file.txt
 
 # Upload text content (saved as .txt file)
-curl bashupload.app -d "Your long text content here"
+curl http://localhost:3000 -d "Your long text content here"
 
 # Upload with short URL
-curl bashupload.app/short -T file.txt
+curl http://localhost:3000/short -T file.txt
 
 # Upload with custom expiration time (86400 seconds = 24 hours, allows multiple downloads)
-curl -H "X-Expiration-Seconds: 86400" bashupload.app -T file.txt
+curl -H "X-Expiration-Seconds: 86400" http://localhost:3000 -T file.txt
 ```
 
 Use `alias` in bash to set quick upload
 
 ```sh
-alias bashupload='curl bashupload.app -T'
-alias bashuploadtext='curl bashupload.app -d'
-alias bashuploadshort='curl bashupload.app/short -T'
-alias bashuploadexpire='curl -H "X-Expiration-Seconds: 3600" bashupload.app -T'
+alias bashupload='curl http://localhost:3000 -T'
+alias bashuploadtext='curl http://localhost:3000 -d'
+alias bashuploadshort='curl http://localhost:3000/short -T'
+alias bashuploadexpire='curl -H "X-Expiration-Seconds: 3600" http://localhost:3000 -T'
 bashupload file.txt              # Returns normal URL
 bashuploadtext "your text here"  # Upload text content
 bashuploadshort file.txt         # Returns short URL
@@ -42,10 +38,10 @@ bashuploadexpire file.txt        # Returns URL with 1 hour expiration
 To make the alias persistent, add it to your shell configuration file.
 
 ```sh
-echo "alias bashupload='curl bashupload.app -T'" >> ~/.bashrc
-echo "alias bashuploadtext='curl bashupload.app -d'" >> ~/.bashrc
-echo "alias bashuploadshort='curl bashupload.app/short -T'" >> ~/.bashrc
-echo "alias bashuploadexpire='curl -H \"X-Expiration-Seconds: 3600\" bashupload.app -T'" >> ~/.bashrc
+echo "alias bashupload='curl http://localhost:3000 -T'" >> ~/.bashrc
+echo "alias bashuploadtext='curl http://localhost:3000 -d'" >> ~/.bashrc
+echo "alias bashuploadshort='curl http://localhost:3000/short -T'" >> ~/.bashrc
+echo "alias bashuploadexpire='curl -H \"X-Expiration-Seconds: 3600\" http://localhost:3000 -T'" >> ~/.bashrc
 source ~/.bashrc
 ```
 
@@ -72,21 +68,17 @@ source ~/.bashrc
 
 **Privacy Notice:** For your privacy and security, files are automatically deleted from our servers immediately after they are downloaded. Each file can only be downloaded once, **unless you set an expiration time**. When an expiration time is set, the file can be downloaded multiple times until it expires. Make sure to save the file locally after downloading, as the link will no longer work after the first download (for one-time downloads) or after expiration (for time-limited downloads).
 
-## Self-Hosting to Cloudflare
-
-Click the "Deploy to Cloudflare" button above to modify the configuration.
+## Configuration
 
 `MAX_UPLOAD_SIZE` is in bytes (default is 5GB), and `MAX_AGE` is in seconds (default is 1 hour). You can adjust these values as needed.
 
 `MAX_AGE_FOR_MULTIDOWNLOAD` is the maximum expiration time allowed for multiple downloads in seconds (default is 86400, which is 24 hours). Users can set custom expiration times up to this limit. This limit is enforced server-side: expiration times exceeding it (e.g. sent directly via `X-Expiration-Seconds`) are automatically reduced to this value unless `ALLOW_LIFETIME_OVER_MAX_AGE` is `true`.
 
-`SHORT_URL_SERVICE` is the short URL service API endpoint (default is `https://suosuo.de/short`), you can change it to your own short URL service if needed. Only support [MyUrls](https://github.com/CareyWang/MyUrls).
+`SHORT_URL_SERVICE` is the short URL service API endpoint (default is `https://suosuo.de/short`), you can change it to your own short URL service if needed. Only support MyUrls.
 
 `PASSWORD` environment variable is the password that must be provided for upload and download. If password protection is not needed, it can be left blank.
 
 Uploads are rate-limited per client IP (default: 10 uploads per 60 seconds; requests over the limit receive HTTP 429). The Worker version configures this via the `[[ratelimits]]` binding in `wrangler.toml` (remove the binding to disable; requires a recent wrangler — older 4.x versions need the equivalent `[[unsafe.bindings]]` with `type = "ratelimit"` syntax). The Docker versions use the `UPLOAD_RATE_LIMIT` / `UPLOAD_RATE_LIMIT_WINDOW` environment variables (`UPLOAD_RATE_LIMIT=0` disables), plus `TRUST_PROXY_HEADERS=false` when the service is exposed directly without a reverse proxy.
-
-The final step of deployment may show a deployment failure error because the default configuration uses `bashupload.app` as the domain. In fact, the project has already been deployed successfully. You just need to bind your own domain in the Worker project settings.
 
 ## Advanced Features
 
@@ -97,13 +89,13 @@ You can set a custom expiration time for uploaded files by using the `X-Expirati
 Example:
 ```sh
 # Set 1-hour expiration (file can be downloaded multiple times for 1 hour)
-curl -H "X-Expiration-Seconds: 3600" bashupload.app -T file.txt
+curl -H "X-Expiration-Seconds: 3600" http://localhost:3000 -T file.txt
 
 # Set 24-hour expiration
-curl -H "X-Expiration-Seconds: 86400" bashupload.app -T file.txt
+curl -H "X-Expiration-Seconds: 86400" http://localhost:3000 -T file.txt
 
 # Set 7-day expiration
-curl -H "X-Expiration-Seconds: 604800" bashupload.app -T file.txt
+curl -H "X-Expiration-Seconds: 604800" http://localhost:3000 -T file.txt
 ```
 
 **Important Notes:**
@@ -119,37 +111,37 @@ You can quickly share long text snippets, code, logs, or any text content withou
 Example:
 ```sh
 # Share a quick text snippet
-curl bashupload.app -d "Here's the error message I'm getting..."
+curl http://localhost:3000 -d "Here's the error message I'm getting..."
 
 # Share code snippet
-curl bashupload.app -d "$(cat script.sh)"
+curl http://localhost:3000 -d "$(cat script.sh)"
 
 # Share command output
-curl bashupload.app -d "$(ls -la)"
+curl http://localhost:3000 -d "$(ls -la)"
 
 # Share with expiration time for multiple views
-curl -H "X-Expiration-Seconds: 3600" bashupload.app -d "Meeting notes for today..."
+curl -H "X-Expiration-Seconds: 3600" http://localhost:3000 -d "Meeting notes for today..."
 
 # Combine with short URL for easier sharing
-curl bashupload.app/short -d "Your text content here"
+curl http://localhost:3000/short -d "Your text content here"
 ```
 
 ### Password Protection
 
-To enable password protection, set the `PASSWORD` environment variable in your Cloudflare Worker settings. When PASSWORD is set, both uploads and downloads will require the password to be provided in the Authorization header.
+To enable password protection, set the `PASSWORD` environment variable. When PASSWORD is set, both uploads and downloads will require the password to be provided in the Authorization header.
 
 Example with curl:
 ```sh
 # Upload with password
-curl -H "Authorization: yourpassword" bashupload.app -T file.txt
+curl -H "Authorization: yourpassword" http://localhost:3000 -T file.txt
 
 # Download with password
-curl -H "Authorization: yourpassword" https://bashupload.app/yourfile.txt -o downloaded.txt
+curl -H "Authorization: yourpassword" http://localhost:3000/yourfile.txt -o downloaded.txt
 ```
 
 Setting aliases with password:
 ```sh
-echo "alias bashupload='curl -H \"Authorization: yourpassword\" bashupload.app -T'" >> ~/.bashrc
-echo "alias bashuploadshort='curl -H \"Authorization: yourpassword\" bashupload.app/short -T'" >> ~/.bashrc
+echo "alias bashupload='curl -H \"Authorization: yourpassword\" http://localhost:3000 -T'" >> ~/.bashrc
+echo "alias bashuploadshort='curl -H \"Authorization: yourpassword\" http://localhost:3000/short -T'" >> ~/.bashrc
 source ~/.bashrc
 ```
