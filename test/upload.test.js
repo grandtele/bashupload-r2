@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import worker from '../src/index.js';
 import { PART_SIZE, SESSION_PREFIX, SESSION_TTL } from '../src/multipart.js';
 
@@ -125,9 +125,42 @@ test('size limits, cancellation and expiry keep unfinished sessions private', as
 });
 
 test('browser and Go assets match and contain only the English interface', async () => {
-  for (const name of ['index.html', 'upload.js', 'transfer.js', 'upload.sh', 'style.css']) {
+  const assets = await readdir('public');
+  assert.deepEqual(assets.sort(), (await readdir('docker/go/public')).sort());
+  for (const name of assets) {
     const source = await readFile(`public/${name}`, 'utf8');
     assert.equal(source, await readFile(`docker/go/public/${name}`, 'utf8'));
     assert.doesNotMatch(source, /\p{Script=Han}/u);
   }
+});
+
+test('help, policies and assets are public without exposing protected downloads', async () => {
+  const { request } = fixture({
+    PASSWORD: 'private-password', CONTACT_EMAIL: 'help@example.org', NO_CLEANUP: 'true',
+    ASSETS: { fetch: req => new Response(new URL(req.url).pathname) },
+  });
+  const assets = (await readdir('public')).map(name => '/' + name);
+  for (const path of ['/help', '/help/', '/disclaimer', '/privacy', ...assets]) {
+    assert.equal(await (await request('GET', path)).text(), path);
+  }
+  const config = await (await request('GET', '/api/config')).json();
+  assert.equal(config.needPassword, true);
+  assert.equal(config.contactEmail, 'help@example.org');
+  assert.equal(config.noCleanup, true);
+  assert.doesNotMatch(JSON.stringify(config), /private-password/);
+  assert.equal((await request('GET', '/abc123.html')).status, 401);
+  assert.equal((await request('PUT', '/help', {}, 'test')).status, 401);
+});
+
+test('terms and abuse aliases point to the local policy and curl can read help', async () => {
+  const { request } = fixture();
+  for (const path of ['/tos', '/terms', '/contact', '/abuse']) {
+    const res = await request('GET', path);
+    assert.equal(res.status, 302);
+    const anchor = ['/contact', '/abuse'].includes(path) ? '#contact' : '';
+    assert.equal(res.headers.get('Location'), `${origin}/disclaimer${anchor}`);
+  }
+  const help = await request('GET', '/help', { 'User-Agent': 'curl/8' });
+  assert.match(help.headers.get('Content-Type'), /^text\/plain/);
+  assert.ok((await help.text()).includes(`curl ${origin} -T file.txt`));
 });

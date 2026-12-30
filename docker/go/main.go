@@ -30,11 +30,14 @@ import (
 )
 
 type configResponse struct {
-	PartSize               int64 `json:"partSize"`
-	MaxAgeForMultiDownload int64 `json:"maxAgeForMultiDownload"`
-	MaxUploadSize          int64 `json:"maxUploadSize"`
-	MaxAge                 int64 `json:"maxAge"`
-	NeedPassword           bool  `json:"needPassword"`
+	ContactEmail            string `json:"contactEmail"`
+	AllowLifetimeOverMaxAge bool   `json:"allowLifetimeOverMaxAge"`
+	NoCleanup               bool   `json:"noCleanup"`
+	PartSize                int64  `json:"partSize"`
+	MaxAgeForMultiDownload  int64  `json:"maxAgeForMultiDownload"`
+	MaxUploadSize           int64  `json:"maxUploadSize"`
+	MaxAge                  int64  `json:"maxAge"`
+	NeedPassword            bool   `json:"needPassword"`
 }
 
 var (
@@ -136,11 +139,14 @@ func main() {
 
 func handleConfig(w http.ResponseWriter, r *http.Request) {
 	config := configResponse{
-		PartSize:               partSize,
-		MaxAgeForMultiDownload: maxAgeForMultiDownload,
-		MaxUploadSize:          maxUploadSize,
-		MaxAge:                 maxAge,
-		NeedPassword:           password != "",
+		ContactEmail:            os.Getenv("CONTACT_EMAIL"),
+		AllowLifetimeOverMaxAge: allowLifetimeOverMaxAge,
+		NoCleanup:               disableCleanup,
+		PartSize:                partSize,
+		MaxAgeForMultiDownload:  maxAgeForMultiDownload,
+		MaxUploadSize:           maxUploadSize,
+		MaxAge:                  maxAge,
+		NeedPassword:            password != "",
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -156,7 +162,7 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case "GET":
-		if path == "/" {
+		if path == "/" || path == "/help" || path == "/help/" {
 			handleRoot(w, r)
 		} else {
 			handleGetFile(w, r)
@@ -184,7 +190,7 @@ func serverOrigin(r *http.Request) string {
 
 func handleRoot(w http.ResponseWriter, r *http.Request) {
 	userAgent := r.Header.Get("User-Agent")
-	if strings.Contains(strings.ToLower(userAgent), "curl") {
+	if strings.Contains(strings.ToLower(userAgent), "curl") && !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, `BashUpload - One-time File Sharing Service
 
@@ -201,8 +207,10 @@ Files are deleted after the first download by default.
 Set X-Expiration-Seconds to allow multiple downloads until expiration.
 Use 3600 for one hour, 7200 for two hours or 86400 for one day.
 `, serverOrigin(r))
+	} else if r.URL.Path == "/" {
+		serveStaticFile(w, r, "index.html")
 	} else {
-		http.Redirect(w, r, "/index.html", http.StatusFound)
+		serveStaticFile(w, r, "help.html")
 	}
 }
 
@@ -213,12 +221,20 @@ func handleGetFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	staticFiles := []string{"index.html", "style.css", "upload.js", "transfer.js", "upload.sh"}
-	for _, sf := range staticFiles {
-		if fileName == sf {
-			serveStaticFile(w, r, fileName)
-			return
-		}
+	switch strings.TrimSuffix(fileName, "/") {
+	case "terms", "tos":
+		http.Redirect(w, r, "/disclaimer", http.StatusFound)
+		return
+	case "abuse", "contact":
+		http.Redirect(w, r, "/disclaimer#contact", http.StatusFound)
+		return
+	case "disclaimer", "privacy":
+		serveStaticFile(w, r, strings.TrimSuffix(fileName, "/")+".html")
+		return
+	case "index.html", "help.html", "disclaimer.html", "privacy.html", "style.css", "upload.css",
+		"mark.svg", "computer.svg", "site.js", "upload.js", "transfer.js", "upload.sh":
+		serveStaticFile(w, r, fileName)
+		return
 	}
 
 	if password != "" && !checkPassword(r) {

@@ -2,6 +2,15 @@ import mime from 'mime';
 import { multipart, PART_SIZE, SESSION_PREFIX, SESSION_TTL } from './multipart.js';
 import { expirationTime, formatBytes, uploadOptions, uploadResponse } from './uploads.js';
 
+const staticPaths = new Set([
+  '/', '/index.html', '/help.html', '/privacy.html', '/disclaimer.html',
+  '/style.css', '/upload.css', '/mark.svg', '/computer.svg', '/site.js', '/upload.js', '/transfer.js', '/upload.sh',
+]);
+
+function cleanupDisabled(env) {
+  return ['true', '1'].includes(String(env.NO_CLEANUP).trim().toLowerCase());
+}
+
 function authorized(request, env) {
   if (!env.PASSWORD) return true;
   const auth = request.headers.get('Authorization') || '';
@@ -74,7 +83,7 @@ Use 3600 for one hour, 7200 for two hours or 86400 for one day.
 
 export default {
   async scheduled(event, env) {
-    if (['true', '1'].includes(String(env.NO_CLEANUP).trim().toLowerCase())) return;
+    if (cleanupDisabled(env)) return;
     const maxAge = parseInt(env.MAX_AGE || '3600', 10) * 1000;
     const now = Date.now();
     let cursor;
@@ -102,14 +111,21 @@ export default {
           partSize: PART_SIZE,
           maxAge: parseInt(env.MAX_AGE || '3600', 10),
           needPassword: Boolean(env.PASSWORD),
+          contactEmail: env.CONTACT_EMAIL || '',
+          allowLifetimeOverMaxAge: env.ALLOW_LIFETIME_OVER_MAX_AGE === 'true',
+          noCleanup: cleanupDisabled(env),
         }, { headers: {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET',
           'Access-Control-Allow-Headers': 'Content-Type',
         } });
       }
-      if (pathname === '/' && /curl/i.test(request.headers.get('User-Agent') || '')) return usage(url.origin);
-      if (['/', '/index.html', '/style.css', '/upload.js', '/transfer.js', '/upload.sh'].includes(pathname)) {
+      const page = pathname.replace(/\/$/, '');
+      if (page === '/terms' || page === '/tos') return Response.redirect(`${url.origin}/disclaimer`, 302);
+      if (page === '/abuse' || page === '/contact') return Response.redirect(`${url.origin}/disclaimer#contact`, 302);
+      if ((pathname === '/' || page === '/help') && /curl/i.test(request.headers.get('User-Agent') || '') &&
+          !request.headers.get('Accept')?.includes('text/html')) return usage(url.origin);
+      if (staticPaths.has(pathname) || ['/help', '/privacy', '/disclaimer'].includes(page)) {
         return env.ASSETS.fetch(request);
       }
       try {

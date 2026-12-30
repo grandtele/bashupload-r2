@@ -43,6 +43,7 @@ The browser at `http://localhost:3000` automatically splits large files. See the
 | `ALLOW_LIFETIME_OVER_MAX_AGE` | `false` | Allow requested lifetimes above the multi-download limit |
 | `NO_CLEANUP` | `false` | Disable the cleanup job that runs every five minutes |
 | `PASSWORD` | empty | Require a shared password for upload and download |
+| `CONTACT_EMAIL` | empty | Public mailbox for support and abuse reports. Leave empty to show internal contact instructions. |
 | `PORT` | `3000` | HTTP port inside the server process |
 | `UPLOAD_RATE_LIMIT` | `10` | Uploads per IP per window, or `0` to disable |
 | `UPLOAD_RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
