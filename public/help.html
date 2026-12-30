@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Help · BashUpload</title>
+    <link rel="icon" href="/mark.svg">
+    <script src="/site.js"></script>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header>
+        <a class="brand" href="/"><img src="/mark.svg" alt="" width="32" height="32">BashUpload</a>
+        <nav aria-label="Main">
+            <a href="/help" aria-current="page">Help</a>
+            <a href="/disclaimer">Terms</a>
+            <button class="theme" type="button" aria-label="Switch theme"></button>
+        </nav>
+    </header>
+    <main>
+        <article>
+            <a class="back" href="/">← Back to upload</a>
+            <h1>Help<span>.</span></h1>
+            <p>Send a file or a snippet of text and share the link on the first nonempty line of the response. Keep your original in case the link expires.</p>
+            <p data-password-required hidden>This server requires a password. Set <code>BASHUPLOAD_PASSWORD</code> in your shell before running these commands. See <a href="#password">Server password</a>.</p>
+
+            <h2>Upload a file</h2>
+            <p>Run this from the folder containing your file. Replace <code>file.txt</code> with its name.</p>
+            <div class="terminal">
+                <code class="command">curl<span data-auth></span> <span class="upload-url">$SERVER</span> -T file.txt</code>
+                <button class="copy" aria-label="Copy upload command">Copy</button>
+            </div>
+            <p>For a shortcut, add this alias to your shell profile and run <code>bashupload file.txt</code>.</p>
+            <div class="terminal">
+                <code class="command">alias bashupload='curl<span data-auth></span> <span class="upload-url">$SERVER</span> -T'</code>
+                <button class="copy" aria-label="Copy shell shortcut">Copy</button>
+            </div>
+
+            <h2>Share text</h2>
+            <p>Use <code>-d</code> to turn a short message into a downloadable text file.</p>
+            <div class="terminal">
+                <code class="command">curl<span data-auth></span> <span class="upload-url">$SERVER</span> -d 'Build complete'</code>
+                <button class="copy" aria-label="Copy text command">Copy</button>
+            </div>
+
+            <h2>Download a file</h2>
+            <p>Replace <code>DOWNLOAD_URL</code> with the link you received. Opening a one-time link in a browser or a link preview can use up the download.</p>
+            <div class="terminal">
+                <code class="command">curl -f<span data-auth></span> -o file.txt 'DOWNLOAD_URL'</code>
+                <button class="copy" aria-label="Copy download command">Copy</button>
+            </div>
+
+            <h2>Limits and repeat downloads</h2>
+            <ul>
+                <li>The maximum size per file is <strong data-file-limit>set by your administrator</strong>.</li>
+                <li>By default the first download triggers deletion. <span data-cleanup>Unused links follow the server’s cleanup schedule.</span></li>
+                <li>Set a lifetime in seconds to allow repeated downloads. The response confirms the actual lifetime. <span data-expiry-note></span></li>
+            </ul>
+            <p>This example requests one hour of access.</p>
+            <div class="terminal">
+                <code class="command">curl<span data-auth></span> -H 'X-Expiration-Seconds: 3600' <span class="upload-url">$SERVER</span> -T file.txt</code>
+                <button class="copy" aria-label="Copy timed upload command">Copy</button>
+            </div>
+
+            <h2 id="large-files">Large files and HTTP 413</h2>
+            <p>The browser splits large files automatically. If a single request is too large for your proxy, download and review the <a href="/upload.sh" download>upload script</a>, then run it with Bash and curl.</p>
+            <div class="terminal">
+                <code class="command">curl -fsS <span class="upload-url">$SERVER</span>/upload.sh -o upload.sh</code>
+                <button class="copy" aria-label="Copy script download command">Copy</button>
+            </div>
+            <div class="terminal">
+                <code class="command">bash upload.sh <span class="upload-url">$SERVER</span> archive.tar.gz</code>
+                <button class="copy" aria-label="Copy script usage">Copy</button>
+            </div>
+            <p>The full file must still fit the server limit. Set <code>BASHUPLOAD_EXPIRATION</code> in seconds if you need repeat downloads.</p>
+
+            <h2>Use your browser</h2>
+            <p>On the <a href="/">upload page</a>, open <strong>Options</strong> first if you need repeat downloads. Drop files onto the folder or choose them from your device. For text, switch to <strong>Text</strong>, paste your content and select <strong>Upload text</strong>. Use <strong>Copy URL</strong> to share each link without opening it.</p>
+
+            <h2 id="password">Server password</h2>
+            <p>If prompted, enter the shared password supplied by your administrator. It applies to uploads and downloads across this server. The browser’s download prompt accepts a blank username.</p>
+            <p>In Bash, read the password without adding it to your shell history. The upload script reads the exported variable automatically.</p>
+            <div class="terminal">
+                <code class="command">read -rs -p 'Server password: ' BASHUPLOAD_PASSWORD &amp;&amp; export BASHUPLOAD_PASSWORD</code>
+                <button class="copy" aria-label="Copy password prompt">Copy</button>
+            </div>
+            <p>For curl, include <code>-H "Authorization: $BASHUPLOAD_PASSWORD"</code>. Never paste the password into a link.</p>
+
+            <h2>Get help in the terminal</h2>
+            <div class="terminal">
+                <code class="command">curl <span class="upload-url">$SERVER</span>/help</code>
+                <button class="copy" aria-label="Copy help command">Copy</button>
+            </div>
+            <p>If you receive HTTP 429, wait before trying again. For a broken link, ask the sender for a new upload. You can also <a href="/disclaimer#contact">report abuse or request removal</a>.</p>
+        </article>
+    </main>
+    <footer>
+        <a href="/help">Help</a><a href="/disclaimer">Terms &amp; conditions</a><a href="/privacy">Privacy</a><a href="/disclaimer#contact" data-contact>Contact</a>
+    </footer>
+</body>
+</html>

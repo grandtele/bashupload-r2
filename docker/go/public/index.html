@@ -2,165 +2,102 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BashUpload - One-Time File Sharing</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BashUpload · Share files from the command line</title>
+    <link rel="icon" href="/mark.svg">
+    <script src="/site.js"></script>
     <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/upload.css">
 </head>
 <body>
-    <div class="container">
-        <h1>BashUpload</h1>
-        <p class="subtitle">One-time file sharing service for the command line</p>
-        <p style="color: #ff6b35; font-weight: bold; margin-top: 10px;">
-            <span>⚠️ Files can only be downloaded once, unless an expiration time is set</span>
-        </p>
+    <header>
+        <a class="brand" href="/"><img src="/mark.svg" alt="" width="32" height="32">BashUpload</a>
+        <nav aria-label="Main">
+            <a href="/help">Help</a>
+            <a href="/disclaimer">Terms</a>
+            <button class="theme" type="button" aria-label="Switch theme"></button>
+        </nav>
+    </header>
+    <main>
+        <section class="intro">
+            <h1>Share files in one command<span>.</span></h1>
+            <p>Upload files or text and get a direct link. By default, your file is deleted after the first download.</p>
+            <img src="/computer.svg" alt="" width="216" height="136">
+        </section>
 
-        <div class="section">
-            <h2>Quick Start</h2>
-            <div class="code-block">$ curl <span class="upload-url">[URL]</span> -T file.txt</div>
-            <div class="code-block" style="margin-top: 10px;">$ curl <span class="upload-url">[URL]</span> -d "your text content"</div>
-            <p>For large files or HTTP 413, use the browser below or download the <a href="/upload.sh" download>upload script</a>.</p>
-            <div class="code-block">$ bash upload.sh <span class="upload-url">[URL]</span> large-file.tar.gz</div>
+        <div class="terminal">
+            <div class="titlebar">
+                <span class="dots" aria-hidden="true"></span>
+                <span>bash</span>
+                <button class="copy" type="button" aria-label="Copy command">Copy</button>
+            </div>
+            <code><span class="prompt" aria-hidden="true">$</span><span class="command">curl<span data-auth></span> <span class="upload-url">$SERVER</span> <span class="flag">-T</span> file.txt</span></code>
         </div>
 
-        <div class="section">
-            <h2>Browser Upload</h2>
-
-            <!-- Upload mode toggle buttons -->
-            <div class="upload-mode-toggle">
-                <button class="mode-button active" id="fileModeBtn" onclick="switchUploadMode('file')">
-                    <span>📁 Upload File</span>
+        <div class="divider">or upload in your browser</div>
+        <section aria-label="Browser upload">
+            <div class="toolbar">
+                <button id="fileModeBtn" aria-pressed="true" aria-controls="uploadContainer">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18"/></svg>Files
                 </button>
-                <button class="mode-button" id="textModeBtn" onclick="switchUploadMode('text')">
-                    <span>📝 Share Text</span>
+                <button id="textModeBtn" aria-pressed="false" aria-controls="textUploadContainer">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h16v3M12 5v14m-4 0h8"/></svg>Text
                 </button>
-            </div>
-
-            <!-- File upload area -->
-            <div class="upload-container" id="uploadContainer">
-                <div class="upload-icon">📁</div>
-                <h3>Drag & Drop files here</h3>
-                <p class="upload-text">or click to select files</p>
-                <button class="upload-button" onclick="document.getElementById('fileInput').click()">Choose Files</button>
-                <div id="maxFileSizeInfo" style="margin-top: 5px; font-size: 11px; color: #666;">
-                    <span>Max: --</span>
-                </div>
-                <input type="file" id="fileInput" multiple onchange="handleFileSelect(event)">
-            </div>
-
-            <!-- Text upload area -->
-            <div class="text-upload-container" id="textUploadContainer" style="display: none;">
-                <div class="text-upload-icon">📝</div>
-                <h3>Share Long Text</h3>
-                <p class="upload-text">Paste your text content below (saved as .txt file)</p>
-                <textarea id="textInput"
-                          class="text-input"
-                          placeholder="Enter your text content here..."
-                          rows="10"></textarea>
-                <button class="upload-button" id="uploadTextBtn" onclick="handleTextUpload()">
-                    <span>Upload Text</span>
+                <button id="optionsBtn" aria-expanded="false" aria-controls="optionsPanel">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+                    <span>Options</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
             </div>
-
-            <!-- Shared upload options for files and text -->
-            <div class="shared-options">
-                <div class="upload-options">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="usePassword" class="checkbox-input">
-                        <span id="passwordLabel">Use password protection</span>
-                        <span class="tooltip-icon">ℹ️</span>
-                        <span class="tooltip-text">Enter the server password to protect your upload</span>
-                    </label>
+            <div id="optionsPanel" hidden>
+                <label><input type="checkbox" id="useExpiration">Allow multiple downloads until expiry</label>
+                <div id="expirationContainer" hidden>
+                    <label for="expirationInput">Expires in</label>
+                    <input type="number" id="expirationInput" min="1" value="1">
+                    <select id="expirationUnit" aria-label="Time unit">
+                        <option value="1">Seconds</option>
+                        <option value="60">Minutes</option>
+                        <option value="3600" selected>Hours</option>
+                        <option value="86400">Days</option>
+                    </select>
+                    <small data-expiry-limit></small>
                 </div>
-                <div class="upload-options" style="margin-top: 15px;">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="useExpiration" class="checkbox-input">
-                        <span>Set expiration time</span>
-                        <span class="tooltip-icon">ℹ️</span>
-                        <span class="tooltip-text">File will be available for multiple downloads until expiration time</span>
-                    </label>
-                    <div id="expirationContainer" style="display: none; margin-top: 10px; margin-left: 20px;">
-                        <input type="number" id="expirationInput"
-                               class="expiration-input"
-                               placeholder="Expiration value"
-                               min="1"
-                               value="1"
-                               style="width: 80px; padding: 5px; border: 1px solid #ccc; border-radius: 4px; margin-right: 8px;">
-                        <select id="expirationUnit" style="padding: 5px; border: 1px solid #ccc; border-radius: 4px; margin-right: 8px;">
-                            <option value="seconds">Seconds</option>
-                            <option value="minutes">Minutes</option>
-                            <option value="hours">Hours</option>
-                            <option value="days">Days</option>
-                        </select>
-                        <button id="setExpirationBtn" class="set-expiration-btn" style="padding: 5px 10px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer;">
-                            <span>Set</span>
-                        </button>
-                        <div id="expirationResult" style="margin-top: 5px; font-size: 12px; color: #28a745; display: none;">
-                            <span>✓ Expiration time set</span>
-                        </div>
-                        <div id="maxExpirationInfo" style="margin-top: 5px; font-size: 11px; color: #666;">
-                            <span>💡 Maximum allowed: --</span>
-                        </div>
-                    </div>
-                </div>
-                <div id="passwordContainer" style="display: none; margin-top: 15px;">
-                    <input type="password" id="passwordInput"
-                           class="password-input"
-                           placeholder="Enter server password">
-                    <div id="passwordNotice" style="margin-top: 8px; font-size: 12px; color: #666;">
-                        <span>⚠️ Important: The password must match the server's PASSWORD environment variable</span>
-                    </div>
+                <label><input type="checkbox" id="usePassword"><span id="passwordLabel">Use server password</span></label>
+                <div id="passwordContainer" hidden>
+                    <input type="password" id="passwordInput" placeholder="Server password" aria-labelledby="passwordLabel" aria-describedby="passwordNotice" autocomplete="current-password">
+                    <small id="passwordNotice">Only servers with a shared password restrict downloads. This does not set a password for a single file.</small>
                 </div>
             </div>
-
-            <div class="upload-status" id="uploadStatus" role="status"></div>
-            <div class="progress-bar" id="progressBar">
-                <div class="progress-fill" id="progressFill"></div>
+            <div id="uploadContainer" class="dropzone">
+                <svg class="folder" viewBox="0 0 30 24" aria-hidden="true" shape-rendering="crispEdges">
+                    <path fill="#392d20" d="M1 4h2V2h9v1h2v2h12v1h1v5h3v4h-1v3h-1v3h-1v2H2v-1H1z"/>
+                    <path fill="#ffae47" d="M3 4h8v1h2v2h12v4H6v1H5v3H4v3H3z"/>
+                    <path fill="#392d20" d="M8 7h15v4H8z"/>
+                    <path fill="#fff6d9" d="M9 8h13v3H9z"/>
+                    <path fill="#ffbf57" d="M7 12h21v3h-1v3h-1v3H4v-3h1v-3h1v-2h1z"/>
+                    <path fill="#ffe197" d="M7 12h21v1H7z"/>
+                    <path fill="#e88124" d="M4 20h22v1H4zM26 16h1v3h-1zM27 13h1v3h-1z"/>
+                </svg>
+                <strong>Drag &amp; drop files here</strong>
+                <small id="maxFileSizeInfo">Upload one or more files</small>
+                <button class="primary" id="chooseFiles">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg>Choose files
+                </button>
             </div>
-            <div class="file-list" id="fileList"></div>
-        </div>
-
-        <div class="section">
-            <h2>Features</h2>
-            <div class="features">
-                <div class="feature" style="color: #ff6b35; font-weight: bold;">
-                    <span>🔐 One-time download: Files are deleted after first access (unless expiration is set)</span>
-                </div>
-                <div class="feature" style="color: #ff6b35; font-weight: bold;">
-                    <span>🛡️ Maximum privacy: Files automatically deleted after expiration</span>
-                </div>
-                <div class="feature">Simple command-line interface</div>
-                <div class="feature">Quick text sharing: Use curl -d to share text snippets</div>
-                <div class="feature">Browser-based drag & drop upload</div>
-                <div class="feature">No registration required</div>
-                <div class="feature">Privacy-focused: Random filenames</div>
-                <div class="feature">Temporary file storage</div>
-                <div class="feature" id="maxFileSizeFeature">Supports files up to -- in size</div>
-                <div class="feature">Optional password protection for uploads</div>
+            <input type="file" id="fileInput" multiple hidden>
+            <div id="textUploadContainer" hidden>
+                <textarea id="textInput" placeholder="Paste text or code here…" aria-label="Text to share" rows="6" spellcheck="false"></textarea>
+                <div class="text-actions"><small>Shared as a .txt file</small><button class="primary" id="uploadTextBtn">Upload text</button></div>
             </div>
-        </div>
-
-
-        <div class="section">
-            <h2>How It Works</h2>
-            <ol>
-                <li>Use curl with the -T flag to upload your file</li>
-                <li>(Optional) Set expiration time with -H 'X-Expiration-Seconds: 3600' for time-limited access</li>
-                <li>Receive a unique download URL</li>
-                <li>Share the URL - works once without expiration, or multiple times until expiration!</li>
-                <li>File is automatically deleted after download or expiration</li>
-            </ol>
-            <div class="note" style="background-color: #e8f5e9; border-color: #4caf50; margin-top: 20px;">
-                <strong>🔒 Password Protection:</strong>
-                <span>When password protection is enabled, you must enter the server's configured PASSWORD in the upload form and include the same password in the Authorization header when downloading. Download with: curl -H 'Authorization: yourpassword' [URL]</span>
-            </div>
-        </div>
-
-        <div class="note" style="background-color: #fff3cd; border-color: #ff6b35;">
-            <strong>⚠️ Download Notice:</strong>
-            <span>By default, files can only be downloaded ONCE. After the first download, the file is automatically and permanently deleted from our servers. If you set an expiration time, the file can be downloaded multiple times until it expires. This ensures maximum privacy and security for your shared files.</span>
-        </div>
-    </div>
-
+            <noscript>Browser uploads require JavaScript. See <a href="/help">Help</a> for command-line uploads.</noscript>
+            <div id="uploadStatus" role="status"></div>
+            <progress id="progressBar" aria-label="Upload progress" hidden></progress>
+            <div id="fileList"></div>
+        </section>
+        <p class="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3V5zm16 0h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7V5z"/></svg><a href="/help">CLI examples &amp; large file uploads</a><span aria-hidden="true">→</span></p>
+    </main>
+    <footer>
+        <a href="/help">Help</a><a href="/disclaimer">Terms &amp; conditions</a><a href="/privacy">Privacy</a><a href="/disclaimer#contact" data-contact>Contact</a>
+    </footer>
     <script src="/transfer.js"></script>
     <script src="/upload.js"></script>
 </body>

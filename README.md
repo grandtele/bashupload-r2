@@ -63,6 +63,8 @@ Each part is at most 16 MiB. Allow at least that request size through the proxy.
 - Direct download links
 - No registration required
 
+The browser interface includes [help and command examples](public/help.html) at `/help`, [terms and reporting instructions](public/disclaimer.html) at `/disclaimer` and a [privacy notice](public/privacy.html) at `/privacy`. These pages are accessible without the upload password. Review the wording for your organization before rollout. Set `CONTACT_EMAIL` to a public support mailbox to enable email links. If it is unset, Contact points to the internal reporting instructions.
+
 ## Features
 
 - Simple command-line interface

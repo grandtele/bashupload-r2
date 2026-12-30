@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Privacy · BashUpload</title>
+    <link rel="icon" href="/mark.svg">
+    <script src="/site.js"></script>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header>
+        <a class="brand" href="/"><img src="/mark.svg" alt="" width="32" height="32">BashUpload</a>
+        <nav aria-label="Main">
+            <a href="/help">Help</a>
+            <a href="/disclaimer">Terms</a>
+            <button class="theme" type="button" aria-label="Switch theme"></button>
+        </nav>
+    </header>
+    <main>
+        <article>
+            <a class="back" href="/">← Back to upload</a>
+            <h1>Privacy notice<span>.</span></h1>
+            <p class="updated">Last updated <time datetime="2026-12-30">December 30, 2026</time></p>
+            <p>BashUpload stores files and text temporarily so recipients can download them from a direct link. You can use this instance without creating a personal account.</p>
+
+            <h2>What the server stores</h2>
+            <p>The server stores the content you send, a generated file identifier and transfer details such as content type, size, upload time and expiry settings. Large transfers also use temporary parts and a session identifier until assembly or cleanup.</p>
+
+            <h2>Who can access a file</h2>
+            <p>The link grants access to anyone who can reach the server and supply any required server password. BashUpload does not check individual recipients. Service administrators with storage access may also be able to read files.</p>
+            <p>Protect the link like the file itself. Use HTTPS and encrypt sensitive material on your device before uploading. The browser does not apply end-to-end encryption.</p>
+
+            <h2>When files are removed</h2>
+            <p>For one-time links, the first download request triggers deletion, even if a preview tool opens the link. <span data-cleanup>Unused links follow the server’s cleanup schedule.</span></p>
+            <p>Timed links allow repeated downloads until the effective expiry. Expired links stop serving content. Storage cleanup can happen later. Deleting an upload cannot remove a copy someone has already downloaded.</p>
+
+            <h2>Logs and browser storage</h2>
+            <p>Operational logs may include an IP address, time, file identifier, size and request outcome. Administrators use this information to diagnose failed transfers, manage traffic and investigate misuse. Log retention depends on the server configuration.</p>
+            <p>The site saves your theme preference in this browser. It does not save the upload list or server password in local storage.</p>
+
+            <h2>Questions and removal requests</h2>
+            <p>Follow the <a href="/disclaimer#contact">contact instructions</a> to report an exposed link, ask about log retention or request removal. Review the <a href="/disclaimer">terms &amp; conditions</a> before sharing.</p>
+        </article>
+    </main>
+    <footer>
+        <a href="/help">Help</a><a href="/disclaimer">Terms &amp; conditions</a><a href="/privacy" aria-current="page">Privacy</a><a href="/disclaimer#contact" data-contact>Contact</a>
+    </footer>
+</body>
+</html>
