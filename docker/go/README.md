@@ -62,9 +62,6 @@ curl http://localhost:3000 -T test.txt
 
 # 测试带过期时间的上传
 curl -H "X-Expiration-Seconds: 3600" http://localhost:3000 -T test.txt
-
-# 测试短链接上传
-curl http://localhost:3000/short -T test.txt
 ```
 
 ## 技术特性
@@ -107,10 +104,8 @@ curl http://localhost:3000/short -T test.txt
 - `MAX_UPLOAD_SIZE`: 最大上传大小（字节），默认 5GB
 - `MAX_AGE`: 文件最大保存时间（秒），默认 3600（1小时）
 - `MAX_AGE_FOR_MULTIDOWNLOAD`: 多次下载模式下的最大保存时间（秒），默认 86400（24小时）。服务端强制执行，超过限制的有效期会被自动调整为此值（除非启用 `ALLOW_LIFETIME_OVER_MAX_AGE`）
-- `ENABLE_SHORT_URL`: 是否启用短链接，默认 `false`
 - `ALLOW_LIFETIME_OVER_MAX_AGE`: 是否允许超过 MAX_AGE 的过期时间，默认 `false`
 - `PASSWORD`: 上传密码保护（可选）
-- `SHORT_URL_SERVICE`: 短链接服务地址，默认 `https://suosuo.de/short`
 - `PORT`: 服务端口，默认 3000
 - `UPLOAD_RATE_LIMIT`: 单 IP 每窗口最大上传次数，`0` 禁用，默认 10
 - `UPLOAD_RATE_LIMIT_WINDOW`: 上传限流窗口时长（秒），默认 60
@@ -241,13 +236,7 @@ go build -o bashupload main.go
 
 ### 热重载开发
 
-```bash
-# 安装 air
-go install github.com/cosmtrek/air@latest
-
-# 运行
-air
-```
+如果已安装 `air`，可在 `docker/go` 目录下运行 `air` 启用热重载。
 
 ## 构建与部署
 
@@ -443,10 +432,6 @@ curl http://localhost:3000 -T test.txt
 | 并发性能 | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
 | CPU 效率 | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ |
 | 开发体验 | ⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-
-## 贡献与反馈
-
-如有问题或建议，欢迎提交 Issue 或 PR。
 
 ## License
 

@@ -29,9 +29,7 @@ config:
   maxUploadSize: "5368709120"     # 5GB
   maxAge: "3600"                   # 1 hour
   maxAgeForMultidownload: "86400"  # 24 hours
-  enableShortUrl: "false"
   allowLifetimeOverMaxAge: "false"
-  shortUrlService: "https://suosuo.de/short"
   noCleanup: "true"                # Disable cleanup in K8s (handled externally)
   uploadRateLimit: "10"            # Max uploads per IP per window, "0" to disable
   uploadRateLimitWindow: "60"      # Rate limit window in seconds

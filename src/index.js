@@ -137,13 +137,12 @@ export default {
         const userAgent = request.headers.get('user-agent') || '';
         if (userAgent.toLowerCase().includes('curl')) {
           // 如果是 curl，返回简单的文本说明
-          return new Response(`bashupload.app - 一次性文件分享服务 | One-time File Sharing Service
+          return new Response(`BashUpload - 一次性文件分享服务 | One-time File Sharing Service
 
 使用方法 Usage:
-  curl bashupload.app -T file.txt                    # 上传文件 / Upload file
-  curl bashupload.app -d "text content"              # 上传文本 / Upload text (saved as .txt)
-  curl bashupload.app/short -T file.txt              # 返回短链接 / Short URL
-  curl -H "X-Expiration-Seconds: 3600" bashupload.app -T file.txt   # 设置有效期 / Set expiration time
+  curl ${url.origin} -T file.txt                    # 上传文件 / Upload file
+  curl ${url.origin} -d "text content"              # 上传文本 / Upload text (saved as .txt)
+  curl -H "X-Expiration-Seconds: 3600" ${url.origin} -T file.txt   # 设置有效期 / Set expiration time
 
 特性 Features:
   • 文件只能下载一次 / Files can only be downloaded once (默认 default)
@@ -346,8 +345,6 @@ export default {
     const maxUploadSize = parseInt(env.MAX_UPLOAD_SIZE || '5368709120', 10);
 
     try {
-      // 检查是否是 /short 路径，如果是则强制使用短链接
-      const forceShortUrl = pathname === '/short' || pathname.startsWith('/short/');
       // 检查 Content-Length
       const contentLengthHeader = request.headers.get('content-length');
       let parsedContentLength = null;
@@ -430,42 +427,7 @@ export default {
       console.log(`[Upload] key=${fileName} size=${sizeLabel} ip=${clientIP} oneTime=${isOneTime}`);
 
       // 返回上传成功的 URL
-      const url = new URL(request.url);
-      let fileUrl = `${url.protocol}//${url.hostname}/${fileName}`;
-
-      // 如果使用 /short 路径，尝试生成短链接
-      if (forceShortUrl) {
-        try {
-          // 将长链接转换为 base64
-          const base64Url = btoa(fileUrl);
-
-          // 调用短链接 API
-          const shortUrlResponse = await fetch(env.SHORT_URL_SERVICE || 'https://suosuo.de/short', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: `longUrl=${encodeURIComponent(base64Url)}`,
-          });
-
-          if (shortUrlResponse.ok) {
-            const shortUrlData = await shortUrlResponse.json();
-            if (shortUrlData.Code === 1 && shortUrlData.ShortUrl) {
-              fileUrl = shortUrlData.ShortUrl;
-              console.log(`Generated short URL: ${fileUrl} for original: ${url.protocol}//${url.hostname}/${fileName}`);
-            } else if (forceShortUrl) {
-              console.warn(`Short URL API returned unexpected response: ${JSON.stringify(shortUrlData)}`);
-            }
-          }
-        } catch (error) {
-          console.error('Failed to generate short URL:', error);
-          // 如果是 /short 路径但短链接生成失败，提示用户
-          if (forceShortUrl) {
-            console.warn('Short URL was requested via /short but generation failed, falling back to original URL');
-          }
-          // 继续使用原始链接
-        }
-      }
+      const fileUrl = `${url.origin}/${fileName}`;
 
       // 根据是否有有效期返回不同的文本提示
       let responseText;

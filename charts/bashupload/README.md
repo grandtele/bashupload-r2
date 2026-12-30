@@ -11,14 +11,7 @@
 
 ## 快速开始
 
-### 添加 Helm 仓库
-
-```bash
-helm repo add bashupload https://dulljz.github.io/bashupload-r2
-helm repo update
-```
-
-### 安装
+请先在集群中安装 cert-manager，然后在项目根目录下使用本地 Chart 安装服务。
 
 #### 方式一：使用配置文件
 
@@ -39,7 +32,7 @@ tls:
 EOF
 
 # 安装
-helm install bashupload bashupload/bashupload -f my-values.yaml
+helm install bashupload ./charts/bashupload -f my-values.yaml
 ```
 
 #### 方式二：使用 --set 参数
@@ -47,21 +40,13 @@ helm install bashupload bashupload/bashupload -f my-values.yaml
 不创建配置文件，直接通过命令行参数安装：
 
 ```bash
-helm install bashupload bashupload/bashupload \
+helm install bashupload ./charts/bashupload \
   --set r2.accountId="your-account-id" \
   --set r2.accessKeyId="your-access-key" \
   --set r2.secretAccessKey="your-secret-key" \
   --set r2.bucketName="bashupload" \
   --set tls.clusterIssuer.email="your-email@example.com" \
   --set tls.clusterIssuer.cloudflare.apiToken="your-cloudflare-api-token"
-```
-
-### 前置要求
-
-安装 cert-manager：
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 ```
 
 ## 配置项
@@ -90,11 +75,11 @@ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/
 
 ```bash
 # 排除单个节点
-helm install bashupload bashupload/bashupload \
+helm install bashupload ./charts/bashupload \
   --set nodeAffinity.excludeNodes[0]="control-plane-node"
 
 # 排除多个节点
-helm install bashupload bashupload/bashupload \
+helm install bashupload ./charts/bashupload \
   --set nodeAffinity.excludeNodes[0]="node1" \
   --set nodeAffinity.excludeNodes[1]="node2"
 ```
@@ -110,8 +95,6 @@ nodeAffinity:
 
 
 ## 架构
-
-详细请见博客 https://dulljzblog.jz-home.top/2025/12/20/bashupload-dot-app-deployment-in-k8s/
 
 ```
 ┌─────────────────────────────────────────────────────────┐

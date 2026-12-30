@@ -4,7 +4,6 @@
 #   2. kubectl apply -f bashupload-all-in-one.yaml
 #
 # 前置要求：安装 cert-manager
-#   kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
 
 ---
 apiVersion: v1
@@ -87,9 +86,7 @@ data:
   MAX_UPLOAD_SIZE: "5368709120"
   MAX_AGE: "3600"
   MAX_AGE_FOR_MULTIDOWNLOAD: "86400"
-  ENABLE_SHORT_URL: "false"
   ALLOW_LIFETIME_OVER_MAX_AGE: "false"
-  SHORT_URL_SERVICE: "https://suosuo.de/short"
   NO_CLEANUP: "true"
 
 ---
