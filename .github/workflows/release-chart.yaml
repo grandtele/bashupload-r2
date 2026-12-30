@@ -3,7 +3,7 @@ name: Release Helm Chart
 on:
   push:
     tags:
-      - 'chart-v*'  # 当推送 chart-v* 格式的 tag 时触发
+      - 'chart-v*'  # Run when a chart-v* tag is pushed
 
 jobs:
   release:

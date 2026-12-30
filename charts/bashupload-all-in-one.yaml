@@ -1,9 +1,9 @@
-# Bashupload Kubernetes 部署文件
-# 使用方法：
-#   1. 替换所有 <YOUR_...> 占位符为实际值
+# BashUpload Kubernetes manifest
+# Usage
+#   1. Replace all <YOUR_...> placeholders with actual values.
 #   2. kubectl apply -f bashupload-all-in-one.yaml
 #
-# 前置要求：安装 cert-manager
+# Install cert-manager first.
 
 ---
 apiVersion: v1
@@ -12,7 +12,7 @@ metadata:
   name: bashupload
 
 ---
-# Cloudflare API Token Secret (用于 cert-manager DNS-01 验证)
+# API token for cert-manager DNS-01 validation
 apiVersion: v1
 kind: Secret
 metadata:
@@ -45,7 +45,7 @@ spec:
             - "bashupload.app"
 
 ---
-# 通配符证书
+# Wildcard certificate
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -61,7 +61,7 @@ spec:
     - "*.bashupload.app"
 
 ---
-# R2 凭证 Secret
+# R2 credentials
 apiVersion: v1
 kind: Secret
 metadata:
@@ -75,7 +75,7 @@ stringData:
   R2_BUCKET_NAME: "bashupload"
 
 ---
-# 应用配置 ConfigMap
+# Application configuration
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -90,7 +90,7 @@ data:
   NO_CLEANUP: "true"
 
 ---
-# Nginx 配置 ConfigMap
+# Nginx configuration
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -141,7 +141,7 @@ data:
     }
 
 ---
-# DaemonSet 部署
+# DaemonSet
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -156,8 +156,8 @@ spec:
       labels:
         app: bashupload
     spec:
-      # 可选：排除特定节点（如控制平面节点）
-      # 取消注释并修改节点名称以启用
+      # Optionally exclude nodes such as control plane nodes.
+      # Uncomment the block and edit the node names to enable it.
       # affinity:
       #   nodeAffinity:
       #     requiredDuringSchedulingIgnoredDuringExecution:
@@ -168,7 +168,7 @@ spec:
       #               values:
       #                 - your-control-plane-node
       containers:
-        # Nginx 容器 - TLS 终止
+        # Nginx terminates TLS
         - name: nginx
           image: docker.io/library/nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
           ports:
@@ -209,7 +209,7 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 3
 
-        # Bashupload 容器 - 主应用
+        # BashUpload application
         - name: bashupload
           image: dulljz/bashupload-go:dev
           ports:

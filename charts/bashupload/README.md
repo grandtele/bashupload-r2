@@ -1,22 +1,22 @@
 # Bashupload Helm Chart
 
-用于在 Kubernetes 上部署 bashupload 文件上传服务的 Helm Chart。
+Deploy the BashUpload file sharing service on Kubernetes using Helm.
 
-## 特性
+## Features
 
-- **DaemonSet 部署**：在每个工作节点上运行 bashupload 实例
-- **Nginx Sidecar**：TLS 终止和反向代理（hostPort 80/443）
-- **cert-manager 集成**：自动从 Let's Encrypt 获取通配符证书
-- **Cloudflare DNS-01**：支持 DNS-01 验证方式
+- **DaemonSet** runs one instance per eligible node.
+- **Nginx sidecar** terminates TLS and proxies requests on host ports 80 and 443.
+- **cert-manager** requests wildcard certificates from Let's Encrypt.
+- **DNS-01** validates ownership using the configured DNS API.
 
-## 快速开始
+## Quick start
 
-请先在集群中安装 cert-manager，然后在项目根目录下使用本地 Chart 安装服务。
+Install cert-manager first. Run the following commands from the project root.
 
-#### 方式一：使用配置文件
+### Option 1. Use a values file
 
 ```bash
-# 创建 values 配置文件
+# Create a values file
 cat > my-values.yaml <<EOF
 r2:
   accountId: "your-account-id"
@@ -31,13 +31,13 @@ tls:
       apiToken: "your-cloudflare-api-token"
 EOF
 
-# 安装
+# Install the chart
 helm install bashupload ./charts/bashupload -f my-values.yaml
 ```
 
-#### 方式二：使用 --set 参数
+### Option 2. Use --set
 
-不创建配置文件，直接通过命令行参数安装：
+Pass configuration values on the command line.
 
 ```bash
 helm install bashupload ./charts/bashupload \
@@ -49,42 +49,42 @@ helm install bashupload ./charts/bashupload \
   --set tls.clusterIssuer.cloudflare.apiToken="your-cloudflare-api-token"
 ```
 
-## 配置项
+## Configuration
 
-| 参数 | 描述 | 默认值 |
+| Parameter | Description | Default |
 |------|------|--------|
-| `r2.accountId` | Cloudflare R2 账户 ID | `""` |
+| `r2.accountId` | Account ID | `""` |
 | `r2.accessKeyId` | R2 Access Key ID | `""` |
 | `r2.secretAccessKey` | R2 Secret Access Key | `""` |
-| `r2.bucketName` | R2 存储桶名称 | `"bashupload"` |
-| `config.maxUploadSize` | 最大上传大小（字节） | `"5368709120"` |
-| `config.maxAge` | 文件最大保存时间（秒） | `"3600"` |
-| `config.uploadRateLimit` | 单 IP 每窗口最大上传次数（`"0"` 禁用） | `"10"` |
-| `config.uploadRateLimitWindow` | 上传限流窗口时长（秒） | `"60"` |
-| `config.trustProxyHeaders` | 是否信任代理头识别客户端 IP（nginx sidecar 场景保持 `"true"`） | `"true"` |
-| `tls.clusterIssuer.email` | Let's Encrypt 邮箱 | `"example@example.com"` |
-| `nodeAffinity.excludeNodes` | 排除的节点列表 | `[]` |
+| `r2.bucketName` | Bucket name | `"bashupload"` |
+| `config.maxUploadSize` | Maximum upload size in bytes | `"5368709120"` |
+| `config.maxAge` | Maximum lifetime in seconds | `"3600"` |
+| `config.uploadRateLimit` | Uploads per IP per window, or `"0"` to disable | `"10"` |
+| `config.uploadRateLimitWindow` | Rate limit window in seconds | `"60"` |
+| `config.trustProxyHeaders` | Trust proxy headers for the client IP. Keep `"true"` with the Nginx sidecar. | `"true"` |
+| `tls.clusterIssuer.email` | Let's Encrypt email | `"example@example.com"` |
+| `nodeAffinity.excludeNodes` | List of nodes to exclude | `[]` |
 
-完整配置请参考 [values.yaml](./values.yaml)。
+See [values.yaml](./values.yaml) for all settings.
 
-### 节点调度
+### Node scheduling
 
-默认情况下，DaemonSet 会在**所有节点**上部署 Pod（包括控制平面节点）。
+By default, the DaemonSet runs on all eligible nodes, including control plane nodes.
 
-如果需要排除特定节点（如控制平面节点），可以配置 `nodeAffinity.excludeNodes`：
+Use `nodeAffinity.excludeNodes` to exclude specific nodes.
 
 ```bash
-# 排除单个节点
+# Exclude one node
 helm install bashupload ./charts/bashupload \
   --set nodeAffinity.excludeNodes[0]="control-plane-node"
 
-# 排除多个节点
+# Exclude multiple nodes
 helm install bashupload ./charts/bashupload \
   --set nodeAffinity.excludeNodes[0]="node1" \
   --set nodeAffinity.excludeNodes[1]="node2"
 ```
 
-或在 values 文件中配置：
+Alternatively, add these settings to the values file.
 
 ```yaml
 nodeAffinity:
@@ -94,11 +94,11 @@ nodeAffinity:
 ```
 
 
-## 架构
+## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Public DNS (多 A 记录)                │
+│                Public DNS (multiple A records)          │
 └─────────────────────────┬───────────────────────────────┘
                           │
           ┌───────────────┼───────────────┐
@@ -117,6 +117,6 @@ nodeAffinity:
      └─────────┘     └─────────┘     └─────────┘
 ```
 
-## 许可证
+## License
 
-MIT
+See the [project license](../../LICENSE).

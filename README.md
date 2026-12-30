@@ -1,7 +1,5 @@
 # BashUpload
 
-English | [中文](README-zh.md)
-
 Share files and text temporarily from the command line or a browser.
 
 ## Quick Start
@@ -39,6 +37,25 @@ echo "alias bashuploadexpire='curl -H \"X-Expiration-Seconds: 3600\" http://loca
 source ~/.bashrc
 ```
 
+## Large files and HTTP 413
+
+A proxy can reject a single `curl -T` request before it reaches the application. `MAX_UPLOAD_SIZE` limits the complete file. Raising it does not change the proxy's per-request limit.
+
+The browser sends files larger than 16 MiB in parts automatically. For the command line, download `upload.sh` from your updated server, review it and run it with Bash and curl.
+
+```sh
+server=http://localhost:3000
+curl -fsS "$server/upload.sh" -o upload.sh
+bash upload.sh "$server" /tmp/opt.tar.gz
+
+# Optional multi-download link, valid for one hour
+BASHUPLOAD_EXPIRATION=3600 bash upload.sh "$server" /tmp/opt.tar.gz
+```
+
+With a server password, set `BASHUPLOAD_PASSWORD` in the environment. The script stores one part at a time in a private temporary directory. It retries individual parts on transient errors. Keep the source file unchanged until it prints the download link. A cancelled upload must be restarted.
+
+Each part is at most 16 MiB. Allow at least that request size through the proxy. Both server versions use the existing bucket for multipart uploads. A session counts as one upload. Password checks apply to every step, and link lifetime starts when the file is assembled. Sessions expire after 24 hours. Keep the bucket private, retain a lifecycle rule for incomplete multipart uploads and, if `NO_CLEANUP=true`, remove stale `.multipart/` entries after 24 hours in your external cleanup job.
+
 ## Browser Upload
 
 - Drag & drop files or click to select files
@@ -56,7 +73,7 @@ source ~/.bashrc
 - Privacy-focused: Files are automatically deleted after download
 - Secure file storage with one-time download
 - Custom expiration time support: Set file expiration to allow multiple downloads within specified time
-- Supports files up to 5GB in size (self-hosting can adjust this limit)
+- Supports files up to 5 GiB in size (self-hosting can adjust this limit)
 - Support password setting for self-hosting
 - Per-IP upload rate limiting (default: 10 uploads per minute) to prevent abuse
 
@@ -64,13 +81,13 @@ source ~/.bashrc
 
 ## Configuration
 
-`MAX_UPLOAD_SIZE` is in bytes (default is 5GB), and `MAX_AGE` is in seconds (default is 1 hour). You can adjust these values as needed.
+`MAX_UPLOAD_SIZE` is in bytes (default is 5 GiB), and `MAX_AGE` is in seconds (default is 1 hour). You can adjust these values as needed.
 
 `MAX_AGE_FOR_MULTIDOWNLOAD` is the maximum expiration time allowed for multiple downloads in seconds (default is 86400, which is 24 hours). Users can set custom expiration times up to this limit. This limit is enforced server-side: expiration times exceeding it (e.g. sent directly via `X-Expiration-Seconds`) are automatically reduced to this value unless `ALLOW_LIFETIME_OVER_MAX_AGE` is `true`.
 
 `PASSWORD` environment variable is the password that must be provided for upload and download. If password protection is not needed, it can be left blank.
 
-Uploads are rate-limited per client IP (default: 10 uploads per 60 seconds; requests over the limit receive HTTP 429). The Worker version configures this via the `[[ratelimits]]` binding in `wrangler.toml` (remove the binding to disable; requires a recent wrangler — older 4.x versions need the equivalent `[[unsafe.bindings]]` with `type = "ratelimit"` syntax). The Docker versions use the `UPLOAD_RATE_LIMIT` / `UPLOAD_RATE_LIMIT_WINDOW` environment variables (`UPLOAD_RATE_LIMIT=0` disables), plus `TRUST_PROXY_HEADERS=false` when the service is exposed directly without a reverse proxy.
+Uploads are rate-limited per client IP (default: 10 uploads per 60 seconds; requests over the limit receive HTTP 429). The Worker version configures this via the `[[ratelimits]]` binding in `wrangler.toml` (remove the binding to disable it). The Docker versions use the `UPLOAD_RATE_LIMIT` / `UPLOAD_RATE_LIMIT_WINDOW` environment variables (`UPLOAD_RATE_LIMIT=0` disables), plus `TRUST_PROXY_HEADERS=false` when the service is exposed directly without a reverse proxy.
 
 ## Advanced Features
 

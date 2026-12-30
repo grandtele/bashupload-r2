@@ -1,10 +1,10 @@
-# 判断是否在go目录下
+# Check the working directory
 if [ "$(basename "$PWD")" != "go" ]; then
-  echo "请在docker/go目录下运行此脚本"
+  echo "Run this script from the docker/go directory."
   exit 1
 fi
 
-# docker编译
+# Build the container images
 docker buildx build --platform linux/amd64,linux/arm64 \
   -f Dockerfile \
   -t dulljz/bashupload-go:latest \

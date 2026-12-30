@@ -30,6 +30,7 @@ import (
 )
 
 type configResponse struct {
+	PartSize               int64 `json:"partSize"`
 	MaxAgeForMultiDownload int64 `json:"maxAgeForMultiDownload"`
 	MaxUploadSize          int64 `json:"maxUploadSize"`
 	MaxAge                 int64 `json:"maxAge"`
@@ -59,7 +60,6 @@ var embeddedStaticFiles embed.FS
 func init() {
 	rand.Seed(time.Now().UnixNano())
 
-	// 读取环境变量
 	accountID := os.Getenv("R2_ACCOUNT_ID")
 	accessKeyID := os.Getenv("R2_ACCESS_KEY_ID")
 	secretAccessKey := os.Getenv("R2_SECRET_ACCESS_KEY")
@@ -79,16 +79,14 @@ func init() {
 		disableCleanup = envNoCleanup == "1" || strings.EqualFold(envNoCleanup, "true")
 	}
 
-	// 上传限流配置（0 = 禁用）
 	uploadRateLimit = parseInt64(os.Getenv("UPLOAD_RATE_LIMIT"), 10)
 	uploadRateLimitWindow = parseInt64(os.Getenv("UPLOAD_RATE_LIMIT_WINDOW"), 60)
-	// 裸跑无反代时应设为 false，防止伪造代理头绕过限流
+	// Only accept forwarded addresses from a trusted reverse proxy.
 	trustProxyHeaders = !strings.EqualFold(os.Getenv("TRUST_PROXY_HEADERS"), "false")
 	if uploadRateLimit > 0 && uploadRateLimitWindow > 0 {
 		uploadLimiter = newRateLimiter(int(uploadRateLimit), time.Duration(uploadRateLimitWindow)*time.Second)
 	}
 
-	// 配置 S3 客户端
 	endpoint := fmt.Sprintf("https://%s.r2.cloudflarestorage.com", accountID)
 	sess := session.Must(session.NewSession(&aws.Config{
 		Region:      aws.String("auto"),
@@ -111,16 +109,13 @@ func init() {
 }
 
 func main() {
-	// 启动定时清理任务
 	if disableCleanup {
 		log.Printf("Scheduled cleanup disabled via NO_CLEANUP")
 	} else {
 		go func() {
-			// 启动后10秒执行第一次清理
 			time.Sleep(10 * time.Second)
 			cleanupExpiredFiles()
 
-			// 每5分钟清理一次
 			ticker := time.NewTicker(5 * time.Minute)
 			defer ticker.Stop()
 
@@ -130,7 +125,6 @@ func main() {
 		}()
 	}
 
-	// 设置路由
 	http.HandleFunc("/", handleRequest)
 	http.HandleFunc("/api/config", handleConfig)
 
@@ -142,6 +136,7 @@ func main() {
 
 func handleConfig(w http.ResponseWriter, r *http.Request) {
 	config := configResponse{
+		PartSize:               partSize,
 		MaxAgeForMultiDownload: maxAgeForMultiDownload,
 		MaxUploadSize:          maxUploadSize,
 		MaxAge:                 maxAge,
@@ -164,9 +159,14 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 		if path == "/" {
 			handleRoot(w, r)
 		} else {
-			// 静态文件或下载文件
 			handleGetFile(w, r)
 		}
+	case "DELETE":
+		if path != multipartPath {
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		fallthrough
 	case "PUT", "POST":
 		handleUpload(w, r)
 	default:
@@ -174,32 +174,33 @@ func handleRequest(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func serverOrigin(r *http.Request) string {
+	origin := url.URL{Scheme: "http", Host: r.Host}
+	if r.TLS != nil || (trustProxyHeaders && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
+		origin.Scheme = "https"
+	}
+	return origin.String()
+}
+
 func handleRoot(w http.ResponseWriter, r *http.Request) {
 	userAgent := r.Header.Get("User-Agent")
 	if strings.Contains(strings.ToLower(userAgent), "curl") {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		origin := url.URL{Scheme: "http", Host: r.Host}
-		if r.TLS != nil || (trustProxyHeaders && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
-			origin.Scheme = "https"
-		}
-		fmt.Fprintf(w, `BashUpload - 一次性文件分享服务 | One-time File Sharing Service
+		fmt.Fprintf(w, `BashUpload - One-time File Sharing Service
 
-使用方法 Usage:
-  curl %[1]s -T file.txt                    # 上传文件 / Upload file
-  curl %[1]s -d "text content"              # 上传文本 / Upload text (saved as .txt)
-  curl -H "X-Expiration-Seconds: 3600" %[1]s -T file.txt   # 设置有效期 / Set expiration time
+Usage
+  curl %[1]s -T file.txt
+  curl %[1]s -d "text content"
+  curl -H "X-Expiration-Seconds: 3600" %[1]s -T file.txt
 
-特性 Features:
-  • 文件只能下载一次 / Files can only be downloaded once (默认 default)
-  • 可以设置有效期 / Can set expiration time for multiple downloads
-  • 下载后自动删除 / Auto-delete after download or expiration
-  • 保护隐私安全 / Privacy protection
+Large files or HTTP 413
+  curl -fsS %[1]s/upload.sh -o upload.sh
+  bash upload.sh %[1]s large-file.tar.gz
 
-有效期示例 Expiration Examples:
-  • 3600 秒 (1小时) / 3600s (1 hour)
-  • 7200 秒 (2小时) / 7200s (2 hours)
-  • 86400 秒 (24小时) / 86400s (24 hours)
-`, origin.String())
+Files are deleted after the first download by default.
+Set X-Expiration-Seconds to allow multiple downloads until expiration.
+Use 3600 for one hour, 7200 for two hours or 86400 for one day.
+`, serverOrigin(r))
 	} else {
 		http.Redirect(w, r, "/index.html", http.StatusFound)
 	}
@@ -208,8 +209,11 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 func handleGetFile(w http.ResponseWriter, r *http.Request) {
 	fileName := strings.TrimPrefix(r.URL.Path, "/")
 
-	// 静态文件处理
-	staticFiles := []string{"index.html", "style.css", "upload.js"}
+	if strings.HasPrefix(fileName, sessionPrefix) {
+		http.NotFound(w, r)
+		return
+	}
+	staticFiles := []string{"index.html", "style.css", "upload.js", "transfer.js", "upload.sh"}
 	for _, sf := range staticFiles {
 		if fileName == sf {
 			serveStaticFile(w, r, fileName)
@@ -217,14 +221,12 @@ func handleGetFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 密码检查
 	if password != "" && !checkPassword(r) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Password Required"`)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	// 从 R2 下载文件
 	downloadFile(w, r, fileName)
 }
 
@@ -246,7 +248,6 @@ func serveStaticFile(w http.ResponseWriter, r *http.Request, fileName string) {
 }
 
 func downloadFile(w http.ResponseWriter, r *http.Request, fileName string) {
-	// 获取文件元数据
 	headInput := &s3.HeadObjectInput{
 		Bucket: aws.String(bucketName),
 		Key:    aws.String(fileName),
@@ -258,36 +259,18 @@ func downloadFile(w http.ResponseWriter, r *http.Request, fileName string) {
 		return
 	}
 
-	// 检查是否是一次性下载
 	isOneTime := true
 	if headOutput.Metadata["Onetime"] != nil {
 		isOneTime = *headOutput.Metadata["Onetime"] == "true"
 	}
 
-	// 检查过期时间
-	if headOutput.Metadata["Expirationtime"] != nil {
-		expirationTime, err := time.Parse(time.RFC3339, *headOutput.Metadata["Expirationtime"])
-		if err == nil {
-			lastModified := time.Now()
-			if headOutput.LastModified != nil {
-				lastModified = *headOutput.LastModified
-			}
-			expirationTime = capExpirationTime(expirationTime, headOutput.Metadata, lastModified)
-		}
-		if err == nil && time.Now().After(expirationTime) {
-			// 文件已过期，删除
-			deleteInput := &s3.DeleteObjectInput{
-				Bucket: aws.String(bucketName),
-				Key:    aws.String(fileName),
-			}
-			s3Client.DeleteObject(deleteInput)
-			log.Printf("[Expired Download] Deleted expired file: %s", fileName)
-			http.Error(w, "File not found (expired)", http.StatusNotFound)
-			return
-		}
+	expires := fileExpiration(headOutput.Metadata, aws.TimeValue(headOutput.LastModified))
+	if !expires.IsZero() && time.Now().After(expires) {
+		s3Client.DeleteObject(&s3.DeleteObjectInput{Bucket: aws.String(bucketName), Key: aws.String(fileName)})
+		http.Error(w, "File not found (expired)", http.StatusNotFound)
+		return
 	}
 
-	// 获取文件内容
 	getInput := &s3.GetObjectInput{
 		Bucket: aws.String(bucketName),
 		Key:    aws.String(fileName),
@@ -300,7 +283,6 @@ func downloadFile(w http.ResponseWriter, r *http.Request, fileName string) {
 	}
 	defer getOutput.Body.Close()
 
-	// 设置响应头
 	contentType := "application/octet-stream"
 	if mtype := mimetype.Lookup(fileName); mtype != nil {
 		contentType = mtype.String()
@@ -317,15 +299,13 @@ func downloadFile(w http.ResponseWriter, r *http.Request, fileName string) {
 		w.Header().Set("X-One-Time-Download", "true")
 	} else {
 		w.Header().Set("X-Expiration-Download", "true")
-		if headOutput.Metadata["Expirationtime"] != nil {
-			w.Header().Set("X-Expiration-Time", *headOutput.Metadata["Expirationtime"])
+		if !expires.IsZero() {
+			w.Header().Set("X-Expiration-Time", expires.Format(time.RFC3339))
 		}
 	}
 
-	// 流式传输文件
 	io.Copy(w, getOutput.Body)
 
-	// 一次性下载模式：异步删除文件
 	if isOneTime {
 		go func() {
 			time.Sleep(100 * time.Millisecond)
@@ -344,27 +324,31 @@ func downloadFile(w http.ResponseWriter, r *http.Request, fileName string) {
 }
 
 func handleUpload(w http.ResponseWriter, r *http.Request) {
-	// 上传限流：单 IP 固定窗口计数
-	if uploadLimiter != nil {
+	// Each session consumes a single upload from the per-IP allowance.
+	multipart := r.URL.Path == multipartPath || strings.HasPrefix(r.URL.Path, multipartPath+"/")
+	start := multipart && r.URL.Path == multipartPath && r.Method == "POST"
+	if uploadLimiter != nil && (!multipart || start) {
 		clientIP := getClientIP(r)
 		if allowed, retryAfter := uploadLimiter.Allow(clientIP); !allowed {
 			log.Printf("[Rate Limit] Blocked upload from ip=%s", clientIP)
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 			w.WriteHeader(http.StatusTooManyRequests)
-			fmt.Fprintf(w, "Upload rate limit exceeded, please retry after %d seconds.\n上传过于频繁，请在 %d 秒后重试。\n", retryAfter, retryAfter)
+			fmt.Fprintf(w, "Upload rate limit exceeded. Please retry after %d seconds.\n", retryAfter)
 			return
 		}
 	}
 
-	// 密码检查
 	if password != "" && !checkPassword(r) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 	defer r.Body.Close()
+	if multipart && !start {
+		handleMultipart(w, r)
+		return
+	}
 
-	// 检查文件大小
 	contentLength := r.ContentLength
 	if contentLength > maxUploadSize {
 		http.Error(w, fmt.Sprintf("Upload failed: file too large. Max size is %s.", formatBytes(maxUploadSize)), http.StatusRequestEntityTooLarge)
@@ -372,7 +356,6 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	limitedBody := http.MaxBytesReader(w, r.Body, maxUploadSize)
 
-	// 获取过期时间
 	expirationHeader := r.Header.Get("X-Expiration-Seconds")
 	var expirationTime *time.Time
 	var expirationSeconds int64
@@ -384,7 +367,7 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		if err == nil && expSec > 0 {
 			hasExpiration = true
 			expirationSeconds = expSec
-			// 服务端强制限制有效期上限，防止绕过前端设置超长有效期
+			// Apply the server limit even for requests made outside the UI.
 			if !allowLifetimeOverMaxAge && expirationSeconds > maxAgeForMultiDownload {
 				expirationSeconds = maxAgeForMultiDownload
 				expirationLimited = true
@@ -394,8 +377,6 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 生成文件名
-	randomID := generateRandomID()
 	contentType := r.Header.Get("Content-Type")
 
 	if contentType == "" {
@@ -403,12 +384,11 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var ext string
-	// 如果是 POST 请求（curl -d），强制使用 .txt 扩展名和 text/plain content-type
-	if r.Method == "POST" {
+
+	if r.Method == "POST" && !start {
 		contentType = "text/plain; charset=utf-8"
 		ext = ".txt"
 	} else {
-		// PUT 请求：使用 mimetype 根据 Content-Type 获取扩展名
 		baseContentType := sanitizeContentType(contentType)
 		ext = determineExtension(baseContentType)
 		if ext == "" {
@@ -422,9 +402,12 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	fileName := randomID + ext
+	if start {
+		startMultipart(w, r, ext, contentType, expirationSeconds, expirationLimited)
+		return
+	}
+	fileName := generateRandomID() + ext
 
-	// 准备元数据
 	metadata := map[string]*string{
 		"Uploadtime": aws.String(time.Now().Format(time.RFC3339)),
 	}
@@ -437,7 +420,7 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		metadata["Onetime"] = aws.String("true")
 	}
 
-	// 上传到 R2 (使用流式上传，不需要将整个文件加载到内存)
+	// Stream directly into the SDK uploader.
 	counter := &byteCounter{}
 	bodyReader := io.TeeReader(limitedBody, counter)
 
@@ -468,43 +451,42 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	clientIP := getClientIP(r)
 	log.Printf("[Upload] key=%s size=%s ip=%s oneTime=%t", fileName, formatBytes(uploadedBytes), clientIP, !hasExpiration)
 
-	// 生成文件 URL
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	fileURL := fmt.Sprintf("%s://%s/%s", scheme, r.Host, fileName)
+	uploadResponse(w, r, fileName, expirationSeconds, expirationLimited)
+}
 
-	// 生成响应文本
-	var responseText string
-	if hasExpiration {
-		hours := expirationSeconds / 3600
-		minutes := (expirationSeconds % 3600) / 60
-		var expirationString string
-		if hours > 0 {
-			expirationString = fmt.Sprintf("%d小时", hours)
-			if minutes > 0 {
-				expirationString += fmt.Sprintf("%d分钟", minutes)
+func formatDuration(seconds int64) string {
+	var parts []string
+	for _, unit := range []struct {
+		seconds int64
+		name    string
+	}{{3600, "hour"}, {60, "minute"}, {1, "second"}} {
+		count := seconds / unit.seconds
+		seconds %= unit.seconds
+		if count > 0 {
+			name := unit.name
+			if count != 1 {
+				name += "s"
 			}
-		} else {
-			expirationString = fmt.Sprintf("%d分钟", minutes)
+			parts = append(parts, fmt.Sprintf("%d %s", count, name))
 		}
-		responseText = fmt.Sprintf("\n\n%s\n\n🕐 注意：此文件将在 %s 后过期，期间可以多次下载。\n   Note: This file will expire after %s and can be downloaded multiple times.\n", fileURL, expirationString, expirationString)
-		if expirationLimited {
-			responseText += fmt.Sprintf("⚠️  请求的有效期超过服务器上限，已调整为 %s。\n   Requested expiration exceeded the server limit and was reduced to %s.\n", expirationString, expirationString)
-		}
-	} else {
-		responseText = fmt.Sprintf("\n\n%s\n\n⚠️  注意：此文件只能下载一次，下载后将自动删除！\n   Note: This file can only be downloaded once!\n", fileURL)
 	}
+	return strings.Join(parts, " ")
+}
 
+func uploadResponse(w http.ResponseWriter, r *http.Request, key string, seconds int64, limited bool) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	if hasExpiration {
-		w.Header().Set("X-One-Time-Upload", "false")
-	} else {
-		w.Header().Set("X-One-Time-Upload", "true")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-One-Time-Upload", strconv.FormatBool(seconds == 0))
+	fmt.Fprintf(w, "\n\n%s/%s\n\n", serverOrigin(r), key)
+	if seconds == 0 {
+		fmt.Fprintln(w, "This file can only be downloaded once. It will be deleted after download.")
+		return
 	}
-	w.WriteHeader(http.StatusOK)
-	fmt.Fprint(w, responseText)
+	duration := formatDuration(seconds)
+	fmt.Fprintf(w, "This file can be downloaded multiple times for %s.\n", duration)
+	if limited {
+		fmt.Fprintf(w, "Requested expiration exceeded the server limit and was reduced to %s.\n", duration)
+	}
 }
 
 func cleanupExpiredFiles() {
@@ -523,61 +505,34 @@ func cleanupExpiredFiles() {
 		for _, obj := range page.Contents {
 			checkedCount++
 
-			go func(key string, lastModified time.Time) {
-				// 获取文件元数据
-				headInput := &s3.HeadObjectInput{
-					Bucket: aws.String(bucketName),
-					Key:    aws.String(key),
+			key := *obj.Key
+			lastModified := *obj.LastModified
+			if strings.HasPrefix(key, sessionPrefix) {
+				if now.Sub(lastModified) < sessionTTL {
+					continue
 				}
-
-				headOutput, err := s3Client.HeadObject(headInput)
+			} else {
+				info, err := s3Client.HeadObject(&s3.HeadObjectInput{Bucket: aws.String(bucketName), Key: obj.Key})
 				if err != nil {
-					log.Printf("[Scheduled Task] Error getting file metadata %s: %v", key, err)
-					return
+					log.Printf("[Scheduled Task] Error getting metadata for %s: %v", key, err)
+					continue
 				}
-
-				// 检查自定义过期时间
-				if headOutput.Metadata["Expirationtime"] != nil {
-					expirationTime, err := time.Parse(time.RFC3339, *headOutput.Metadata["Expirationtime"])
-					if err == nil {
-						expirationTime = capExpirationTime(expirationTime, headOutput.Metadata, lastModified)
+				expires := fileExpiration(info.Metadata, lastModified)
+				if expires.IsZero() {
+					uploaded, err := time.Parse(time.RFC3339, aws.StringValue(info.Metadata["Uploadtime"]))
+					if err != nil {
+						uploaded = lastModified
 					}
-					if err == nil && now.After(expirationTime) {
-						deleteInput := &s3.DeleteObjectInput{
-							Bucket: aws.String(bucketName),
-							Key:    aws.String(key),
-						}
-						_, err := s3Client.DeleteObject(deleteInput)
-						if err == nil {
-							log.Printf("[Scheduled Task] Deleted expired file: %s, expiration: %s", key, *headOutput.Metadata["Expirationtime"])
-							deletedCount++
-						}
-						return
-					}
-					return
+					expires = uploaded.Add(time.Duration(maxAge) * time.Second)
 				}
-
-				// 检查文件年龄
-				var uploadTime time.Time
-				if headOutput.Metadata["Uploadtime"] != nil {
-					uploadTime, _ = time.Parse(time.RFC3339, *headOutput.Metadata["Uploadtime"])
-				} else {
-					uploadTime = lastModified
+				if !now.After(expires) {
+					continue
 				}
-
-				age := now.Sub(uploadTime)
-				if age.Seconds() > float64(maxAge) {
-					deleteInput := &s3.DeleteObjectInput{
-						Bucket: aws.String(bucketName),
-						Key:    aws.String(key),
-					}
-					_, err := s3Client.DeleteObject(deleteInput)
-					if err == nil {
-						log.Printf("[Scheduled Task] Deleted expired file: %s, age: %.0fs", key, age.Seconds())
-						deletedCount++
-					}
-				}
-			}(*obj.Key, *obj.LastModified)
+			}
+			_, err := s3Client.DeleteObject(&s3.DeleteObjectInput{Bucket: aws.String(bucketName), Key: obj.Key})
+			if err == nil {
+				deletedCount++
+			}
 		}
 		return true
 	})
@@ -587,7 +542,6 @@ func cleanupExpiredFiles() {
 		return
 	}
 
-	time.Sleep(2 * time.Second) // 等待异步删除完成
 	log.Printf("[Scheduled Task] Cleanup complete: checked %d files, deleted %d expired files", checkedCount, deletedCount)
 }
 
@@ -639,8 +593,20 @@ func formatBytes(bytes int64) string {
 	return fmt.Sprintf("%.2f%s", float64(bytes)/float64(div), sizes[exp+1])
 }
 
-// capExpirationTime 按上传时间 + MAX_AGE_FOR_MULTIDOWNLOAD 强制封顶，
-// 用于兜底处理限制调整前上传的超长有效期文件
+// Multipart metadata is set before any bytes arrive. Start its lifetime at completion.
+func fileExpiration(metadata map[string]*string, lastModified time.Time) time.Time {
+	expires, err := time.Parse(time.RFC3339, aws.StringValue(metadata["Expirationtime"]))
+	if err != nil {
+		seconds := parseInt64(aws.StringValue(metadata["Expirationseconds"]), 0)
+		if seconds <= 0 {
+			return time.Time{}
+		}
+		expires = lastModified.Add(time.Duration(seconds) * time.Second)
+	}
+	return capExpirationTime(expires, metadata, lastModified)
+}
+
+// Apply the current limit to links created before a configuration change.
 func capExpirationTime(expireAt time.Time, metadata map[string]*string, lastModified time.Time) time.Time {
 	if allowLifetimeOverMaxAge {
 		return expireAt
@@ -733,8 +699,8 @@ func isRequestBodyTooLarge(err error) bool {
 }
 
 func getClientIP(r *http.Request) string {
-	// X-Real-IP 由 nginx sidecar 以覆盖方式设置，比追加式的 X-Forwarded-For 更可信；
-	// 无反代直接暴露时应设 TRUST_PROXY_HEADERS=false，仅使用连接地址
+	// Prefer the address overwritten by a trusted proxy to an appended list.
+	// Disable TRUST_PROXY_HEADERS when clients connect directly.
 	if trustProxyHeaders {
 		if realIP := r.Header.Get("X-Real-IP"); realIP != "" {
 			return realIP
@@ -779,7 +745,7 @@ func newRateLimiter(limit int, window time.Duration) *rateLimiter {
 	return rl
 }
 
-// Allow 报告该 IP 当前窗口内是否还可上传；拒绝时返回距窗口重置的秒数
+// Allow returns the wait in seconds when the current window is full.
 func (rl *rateLimiter) Allow(ip string) (bool, int) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
@@ -803,7 +769,7 @@ func (rl *rateLimiter) Allow(ip string) (bool, int) {
 	return true, 0
 }
 
-// 定期清理过期窗口条目，防止 map 无限增长
+// Discard expired windows so the map stays bounded.
 func (rl *rateLimiter) cleanupLoop() {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
