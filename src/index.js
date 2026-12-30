@@ -345,20 +345,16 @@ export default {
     const maxUploadSize = parseInt(env.MAX_UPLOAD_SIZE || '5368709120', 10);
 
     try {
-      // 检查 Content-Length
-      const contentLengthHeader = request.headers.get('content-length');
-      let parsedContentLength = null;
-      if (contentLengthHeader) {
-        const contentLength = parseInt(contentLengthHeader, 10);
-        if (!isNaN(contentLength) && contentLength > maxUploadSize) {
-          return new Response(`Upload failed: file too large. Max size is ${formatBytes(maxUploadSize)}.\n`, {
-            status: 413,
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-          });
-        }
-        if (!isNaN(contentLength) && contentLength >= 0) {
-          parsedContentLength = contentLength;
-        }
+      // R2 需要已知长度的请求体，不能用普通 ReadableStream 包装后再上传。
+      const contentLength = request.headers.get('content-length');
+      if (request.body && !/^\d+$/.test(contentLength ?? '')) {
+        return new Response('Upload failed: Content-Length is required.\n', { status: 411 });
+      }
+      if (Number(contentLength) > maxUploadSize) {
+        return new Response(`Upload failed: file too large. Max size is ${formatBytes(maxUploadSize)}.\n`, {
+          status: 413,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
       }
 
       // 获取有效期参数（秒）
@@ -392,10 +388,7 @@ export default {
       }
 
       const fileName = `${randomId}${extension}`;
-      const { stream: limitedBody, getBytesRead } = createSizeLimitedStream(request.body, maxUploadSize);
 
-      // 使用流式上传 - 直接传递 request.body 到 R2
-      // 这样不会将整个文件加载到 Worker 内存中
       const customMetadata = {
         oneTime: isOneTime ? 'true' : 'false',
         uploadTime: new Date().toISOString()
@@ -407,21 +400,14 @@ export default {
         customMetadata.expirationSeconds = expirationTime.toString();
       }
 
-      const uploadResult = await env.R2_BUCKET.put(fileName, limitedBody, {
+      const uploadResult = await env.R2_BUCKET.put(fileName, request.body, {
         httpMetadata: {
           contentType: contentType,
         },
         customMetadata: customMetadata,
       });
 
-      const uploadedSize =
-        uploadResult && typeof uploadResult.size === 'number'
-          ? uploadResult.size
-          : typeof parsedContentLength === 'number'
-            ? parsedContentLength
-            : getBytesRead();
-      const sizeLabel =
-        typeof uploadedSize === 'number' ? formatBytes(uploadedSize) : 'unknown';
+      const sizeLabel = formatBytes(uploadResult.size);
       const clientIP = getClientIP(request);
 
       console.log(`[Upload] key=${fileName} size=${sizeLabel} ip=${clientIP} oneTime=${isOneTime}`);
@@ -453,15 +439,6 @@ export default {
         },
       });
     } catch (e) {
-      if (isUploadTooLargeError(e)) {
-        return new Response(`Upload failed: file too large. Max size is ${formatBytes(maxUploadSize)}.\n`, {
-          status: 413,
-          headers: {
-            'Content-Type': 'text/plain; charset=utf-8',
-          },
-        });
-      }
-
       console.error('Upload error:', e);
       return new Response(`Upload failed: ${e.message}\n`, {
         status: 500,
@@ -519,81 +496,4 @@ function formatBytes(bytes) {
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + sizes[i];
-}
-
-class UploadTooLargeError extends Error {
-  constructor(maxBytes) {
-    super(`Upload failed: file too large. Max size is ${formatBytes(maxBytes)}.`);
-    this.name = 'UploadTooLargeError';
-    this.maxBytes = maxBytes;
-  }
-}
-
-function isUploadTooLargeError(error) {
-  if (!error) {
-    return false;
-  }
-
-  if (error instanceof UploadTooLargeError || error.name === 'UploadTooLargeError') {
-    return true;
-  }
-
-  return isUploadTooLargeError(error.cause);
-}
-
-function createSizeLimitedStream(stream, maxBytes) {
-  if (!stream) {
-    return {
-      stream,
-      getBytesRead: () => 0,
-    };
-  }
-
-  let bytesRead = 0;
-  let streamClosed = false;
-  const reader = stream.getReader();
-
-  const limitedStream = new ReadableStream({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-
-      if (done) {
-        streamClosed = true;
-        controller.close();
-        return;
-      }
-
-      const chunkSize = value?.byteLength ?? value?.length ?? 0;
-      bytesRead += chunkSize;
-
-      if (bytesRead > maxBytes) {
-        const error = new UploadTooLargeError(maxBytes);
-        streamClosed = true;
-
-        try {
-          await reader.cancel(error);
-        } catch (cancelError) {
-          console.warn('Failed to cancel oversized upload stream:', cancelError);
-        }
-
-        controller.error(error);
-        return;
-      }
-
-      controller.enqueue(value);
-    },
-    async cancel(reason) {
-      if (streamClosed) {
-        return;
-      }
-
-      streamClosed = true;
-      await reader.cancel(reason);
-    },
-  });
-
-  return {
-    stream: limitedStream,
-    getBytesRead: () => bytesRead,
-  };
 }
